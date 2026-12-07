@@ -114,4 +114,11 @@ export const AnalyticsEvents = {
   RESEARCH_INVITE_SHOWN: 'research_invite_shown',
   RESEARCH_INVITE_CLICKED: 'research_invite_clicked',
   RESEARCH_INVITE_DISMISSED: 'research_invite_dismissed',
+
+  /**
+   * City Explorer product switcher (same event names as City Budget).
+   * CITY_EXPLORER_PRODUCT_SELECTED properties: product.
+   */
+  CITY_EXPLORER_OPENED: 'city_explorer_opened',
+  CITY_EXPLORER_PRODUCT_SELECTED: 'city_explorer_product_selected',
 } as const;

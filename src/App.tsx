@@ -34,6 +34,7 @@ import { useSearch } from './hooks/useSearch';
 import MapView from './components/MapView';
 import SearchBar from './components/SearchBar';
 import ParcelDetailSheet from './components/ParcelDetailSheet';
+import CityExplorerSwitcher from './components/CityExplorerSwitcher';
 import { lookupBblByLatLng } from './services/geosearch';
 import type { Bbox } from './services/dataService';
 
@@ -613,6 +614,11 @@ export default function App() {
             </span>
           </button>
         </div>
+      </div>
+
+      {/* City Explorer product switcher — top-right, same as City Budget */}
+      <div className="cx-switcher-anchor">
+        <CityExplorerSwitcher product="city-permits" />
       </div>
 
       {/* Loading / error indicators */}
