@@ -1108,7 +1108,7 @@ ul {
   border-radius: 50%;
   background: #fff;
   color: #1c1c1e;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); /* matches .cp-search-bar */
   transition: background-color 150ms ease-in-out;
 }
 
@@ -1121,7 +1121,7 @@ ul {
 }
 
 .cx-switcher-trigger:focus-visible {
-  box-shadow: 0 0 0 2px #007aff, 0 2px 8px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 0 0 2px #007aff, 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
 /* Mobile dim backdrop (hidden on desktop). */
@@ -1284,5 +1284,17 @@ ul {
   .cx-switcher-card,
   .cx-switcher-backdrop {
     animation: none;
+  }
+}
+
+/* Switcher shadow follows the search bar's desktop shadow. */
+@media (min-width: 768px) {
+  .cx-switcher-trigger {
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1),
+                inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  }
+  .cx-switcher-trigger:focus-visible {
+    box-shadow: 0 0 0 2px #007aff, 0 2px 12px rgba(0, 0, 0, 0.1),
+                inset 0 1px 0 rgba(255, 255, 255, 0.8);
   }
 }
