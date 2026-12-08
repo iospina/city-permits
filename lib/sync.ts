@@ -30,6 +30,10 @@ const INSERT_BATCH_SIZE = 500; // 500 × 26 cols = 13 000 placeholders, well und
 const COUNT_TOLERANCE = 0.01;
 /** Hard floor: never swap in fewer rows than this, whatever DOB reports. */
 const MIN_ROWS = 50_000;
+/** Waits before each retry of a DOB request that failed with a 5xx or a network error. */
+const RETRY_DELAYS_MS = [2_000, 8_000, 30_000];
+/** Per-request ceiling; a 50K-row page can take over a minute on a slow link. */
+const REQUEST_TIMEOUT_MS = 90_000;
 
 export interface SyncResult {
   rowsSynced: number;
@@ -113,16 +117,44 @@ function socrataHeaders(): HeadersInit {
     : {};
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * GET from DOB NOW, retrying 5xx responses and network failures with
+ * backoff (2s, 8s, 30s). 4xx responses fail at once: retrying won't fix a
+ * bad query. Returns the parsed JSON body; throws after the last attempt.
+ */
+async function fetchDobJson<T>(url: URL, label: string): Promise<T> {
+  let lastError = '';
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+    if (attempt > 0) {
+      const wait = RETRY_DELAYS_MS[attempt - 1];
+      console.warn(`[sync] ${label}: ${lastError}; retry ${attempt}/${RETRY_DELAYS_MS.length} in ${wait}ms`);
+      await sleep(wait);
+    }
+    let response: Response;
+    try {
+      response = await fetch(url.toString(), {
+        headers: socrataHeaders(),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (err) {
+      lastError = `network error (${err instanceof Error ? err.message : String(err)})`;
+      continue;
+    }
+    if (response.ok) return (await response.json()) as T;
+    lastError = `${response.status} ${response.statusText}`;
+    if (response.status < 500) break;
+  }
+  throw new Error(`DOB NOW ${label} failed: ${lastError}`);
+}
+
 /** How many rows DOB NOW says match `where` right now. */
 async function countActivePermits(where: string): Promise<number> {
   const url = new URL(DOB_NOW_URL);
   url.searchParams.set('$select', 'count(*) AS n');
   url.searchParams.set('$where', where);
-  const response = await fetch(url.toString(), { headers: socrataHeaders() });
-  if (!response.ok) {
-    throw new Error(`DOB NOW count failed: ${response.status} ${response.statusText}`);
-  }
-  const body = (await response.json()) as Array<{ n?: string }>;
+  const body = await fetchDobJson<Array<{ n?: string }>>(url, 'count');
   const n = Number(body?.[0]?.n);
   if (!Number.isFinite(n) || n <= 0) {
     throw new Error(`DOB NOW count returned an unusable value: ${JSON.stringify(body)}`);
@@ -152,17 +184,11 @@ async function fetchAllActivePermits(
     url.searchParams.set('$limit', String(FETCH_PAGE_SIZE));
     url.searchParams.set('$offset', String(offset));
     url.searchParams.set('$where', where);
-    url.searchParams.set('$order', 'issued_date DESC');
+    // :id breaks ties so offset paging can't skip or repeat rows that share
+    // an issued_date.
+    url.searchParams.set('$order', 'issued_date DESC, :id');
 
-    const response = await fetch(url.toString(), { headers: socrataHeaders() });
-    if (!response.ok) {
-      throw new Error(
-        `DOB NOW fetch failed at offset ${offset}: ` +
-          `${response.status} ${response.statusText}`,
-      );
-    }
-
-    const page: DobNowRow[] = await response.json();
+    const page = await fetchDobJson<DobNowRow[]>(url, `page at offset ${offset}`);
     if (!Array.isArray(page)) {
       throw new Error(`DOB NOW returned a non-array page at offset ${offset}`);
     }
