@@ -27,14 +27,13 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { lookupParcelRows, type ParcelLookup } from '../lib/parcelData.js';
 import { getSiteUrl } from '../lib/site.js';
-import { groupRowsIntoParcels } from '../src/services/parcelGrouping.js';
 import { findVenueAliasByBbl } from '../src/services/venueAliases.js';
 import {
   cleanJobDescription,
   formatBorough,
   formatStreetAddress,
 } from '../src/utils/formatters.js';
-import type { Parcel, Permit } from '../src/types/index.js';
+import type { Parcel, Permit, RawPermitRow } from '../src/types/index.js';
 
 const CACHE_OK = 'public, s-maxage=21600, stale-while-revalidate=86400';
 const CACHE_ERROR = 'public, s-maxage=60';
@@ -70,25 +69,27 @@ async function getBaseHtml(req: VercelRequest): Promise<string> {
   return response.text();
 }
 
-type RenderFn = (parcel: Parcel) => string;
-let cachedRender: RenderFn | null | undefined;
+interface SsrModule {
+  renderParcelApp: (parcel: Parcel) => string;
+  groupRowsIntoParcels: (rows: RawPermitRow[]) => Parcel[];
+}
+let cachedSsr: SsrModule | null | undefined;
 
 /**
- * Load dist-server/entry-server.js (built by `vite build --ssr`). Absent in
- * `vercel dev`; then pages still get full meta tags, just no body markup.
+ * Load dist-server/entry-server.js (built by `vite build --ssr`): the app
+ * renderer plus the client's own row grouping. Absent in `vercel dev`; then
+ * parcel pages fall back to the plain app shell.
  */
-async function getRenderer(): Promise<RenderFn | null> {
-  if (cachedRender !== undefined) return cachedRender;
+async function getSsrModule(): Promise<SsrModule | null> {
+  if (cachedSsr !== undefined) return cachedSsr;
   const path = resolve(process.cwd(), 'dist-server/entry-server.js');
   if (!existsSync(path)) {
-    cachedRender = null;
+    console.warn('[render-parcel] dist-server/entry-server.js missing; no SSR');
+    cachedSsr = null;
     return null;
   }
-  const mod = (await import(pathToFileURL(path).href)) as {
-    renderParcelApp: RenderFn;
-  };
-  cachedRender = mod.renderParcelApp;
-  return cachedRender;
+  cachedSsr = (await import(pathToFileURL(path).href)) as SsrModule;
+  return cachedSsr;
 }
 
 // ---------------------------------------------------------------------------
@@ -250,9 +251,10 @@ function buildOgTitle(parcel: Parcel): string {
 // Handler
 // ---------------------------------------------------------------------------
 
-function parcelFromLookup(result: ParcelLookup): Parcel | null {
+function parcelFromLookup(result: ParcelLookup, ssr: SsrModule | null): Parcel | null {
+  if (!ssr) return null;
   if (result.kind !== 'active' && result.kind !== 'expired') return null;
-  return groupRowsIntoParcels(result.rows)[0] ?? null;
+  return ssr.groupRowsIntoParcels(result.rows)[0] ?? null;
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -284,16 +286,16 @@ async function renderParcel(req: VercelRequest, res: VercelResponse) {
   const site = getSiteUrl(requestOrigin(req, 'https'));
   const canonical = `${site}/parcel/${bbl}`;
 
-  const result = await lookupParcelRows(bbl);
-  const parcel = parcelFromLookup(result);
+  const [result, ssr] = await Promise.all([lookupParcelRows(bbl), getSsrModule()]);
+  const parcel = parcelFromLookup(result, ssr);
 
   // Status, robots and cache by case.
   let status = 200;
   let cache = CACHE_OK;
   let indexable = false;
-  if (result.kind === 'invalid' || result.kind === 'none' || (!parcel && result.kind !== 'error')) {
+  if (result.kind === 'invalid' || result.kind === 'none') {
     status = 404;
-  } else if (result.kind === 'error') {
+  } else if (result.kind === 'error' || !parcel) {
     cache = CACHE_ERROR;
   } else if (parcel && parcel.activePermits.length > 0) {
     indexable = true;
@@ -323,9 +325,8 @@ async function renderParcel(req: VercelRequest, res: VercelResponse) {
     html = replaceTag(html, /<meta name="twitter:image"[^>]*\/?>/i, `<meta name="twitter:image" content="${escapeAttr(ogImage)}" />`);
 
     try {
-      const render = await getRenderer();
-      if (render) {
-        const appHtml = render(parcel);
+      if (ssr) {
+        const appHtml = ssr.renderParcelApp(parcel);
         html = html.replace(
           /<div id="root"><\/div>/,
           () =>
