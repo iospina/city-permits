@@ -67,7 +67,13 @@ export async function fetchDobRowsForBbl(bbl: string): Promise<RawPermitRow[]> {
   if (!res.ok) throw new Error(`DOB NOW ${res.status} ${res.statusText}`);
   const rows = (await res.json()) as RawPermitRow[];
   if (!Array.isArray(rows)) throw new Error('DOB NOW returned a non-array body');
-  return rows;
+  // DOB NOW publishes the cost as `estimated_job_costs`; our table (and the
+  // client) use `estimated_job_cost`.
+  return rows.map((r) =>
+    r.estimated_job_cost === undefined && r.estimated_job_costs !== undefined
+      ? { ...r, estimated_job_cost: r.estimated_job_costs }
+      : r,
+  );
 }
 
 export async function lookupParcelRows(bbl: string): Promise<ParcelLookup> {
