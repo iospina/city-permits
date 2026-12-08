@@ -1,16 +1,18 @@
 // ---------------------------------------------------------------------------
 // GET /api/parcels/[bbl]
 // Returns every permit row at a single BBL. Used for cold-start hydration
-// of /parcel/{bbl} share links — when a user lands on a deep-linked parcel
-// page from social, we need that one parcel's data without paying for the
-// full citywide fetch.
+// of /parcel/{bbl} share links, back/forward and alias search, without
+// paying for the full citywide fetch.
 //
-// Returns: an array of RawPermitRow-shaped objects (may be empty if the BBL
-// has no active permits).
+// Returns: an array of RawPermitRow-shaped objects. Active rows come from
+// our permits table. When the BBL has none, the shared lookup falls back to
+// DOB NOW live so a parcel whose permits all expired still shows its
+// history (same data the server-rendered /parcel/{bbl} page uses).
+// Empty array for an unknown or invalid BBL.
 // ---------------------------------------------------------------------------
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { sql } from '../../lib/db.js';
+import { lookupParcelRows } from '../../lib/parcelData.js';
 
 export default async function handler(
   req: VercelRequest,
@@ -21,27 +23,23 @@ export default async function handler(
     return res.status(400).json({ error: 'Missing bbl parameter' });
   }
 
-  try {
-    const rows = await sql`
-      SELECT
-        borough, community_board, council_district, census_tract, nta,
-        bin, bbl, house_no, street_name,
-        job_filing_number, job_doc_number, tracking_number, sequence_number,
-        work_permit, work_permit_type, permit_status, filing_reason,
-        work_type, work_on_floor, job_description, estimated_job_cost,
-        approved_date, issued_date, expired_date, latitude, longitude
-      FROM permits
-      WHERE bbl = ${bbl}
-    `;
+  const result = await lookupParcelRows(bbl);
 
-    res.setHeader(
-      'Cache-Control',
-      'public, s-maxage=600, stale-while-revalidate=1800',
-    );
-    return res.status(200).json(rows);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`[GET /api/parcels/${bbl}] failed:`, message);
-    return res.status(500).json({ error: message });
+  if (result.kind === 'error') {
+    if (result.reason === 'db') {
+      return res.status(500).json({ error: 'Database lookup failed' });
+    }
+    // DOB fallback failed: behave like before (no active rows), and keep
+    // the CDN from holding the miss for long.
+    res.setHeader('Cache-Control', 'public, s-maxage=60');
+    return res.status(200).json([]);
   }
+
+  res.setHeader(
+    'Cache-Control',
+    'public, s-maxage=21600, stale-while-revalidate=86400',
+  );
+  const rows =
+    result.kind === 'active' || result.kind === 'expired' ? result.rows : [];
+  return res.status(200).json(rows);
 }

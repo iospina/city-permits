@@ -11,10 +11,22 @@
       "maxDuration": 300
     },
     "api/render-parcel.ts": {
-      "includeFiles": "{dist/index.html,index.html}"
+      "includeFiles": "{dist/index.html,index.html,dist-server/**}"
     }
   },
   "rewrites": [
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
+    {
+      "source": "/sitemap-:page.xml",
+      "destination": "/api/sitemap?page=:page"
+    },
+    {
+      "source": "/robots.txt",
+      "destination": "/api/robots"
+    },
     {
       "source": "/parcel/:bbl",
       "destination": "/api/render-parcel?bbl=:bbl"

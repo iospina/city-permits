@@ -7,3 +7,4 @@ dist
 .DS_Store
 
 og-check/
+dist-server

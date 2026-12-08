@@ -14,13 +14,14 @@
 // alerts prompt (fake door for Watch an Address).
 // ---------------------------------------------------------------------------
 
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { Parcel } from '../types';
 import PermitCard from './PermitCard';
 import EmptyState from './EmptyState';
 import PermitHistorySection from './PermitHistorySection';
 import AboutParcelSection from './AboutParcelSection';
 import { track, AnalyticsEvents } from '../services/analytics';
+import { isHydrating } from '../services/hydration';
 import { findVenueAliasByBbl } from '../services/venueAliases';
 import { formatStreetAddress, formatBorough } from '../utils/formatters';
 import {
@@ -77,13 +78,24 @@ export default function ParcelDetailSheet({
   // ---- Item 4: localStorage-backed bookmark (persists across opens) --------
   const [activeOpen, setActiveOpen] = useState(true);
 
-  const [bookmarked, setBookmarked] = useState<boolean>(() => {
+  // While hydrating server HTML the first render must match the server
+  // (which can't see localStorage), so the saved state is read in an effect
+  // right after. Every other open reads it up front, as before.
+  const readSaved = () => {
     try {
       return localStorage.getItem(`cp_saved_${parcel.parcelId}`) === 'true';
     } catch {
       return false;
     }
-  });
+  };
+  const [bookmarked, setBookmarked] = useState<boolean>(() =>
+    isHydrating() ? false : readSaved(),
+  );
+  const deferredSavedReadRef = useRef(isHydrating());
+  useEffect(() => {
+    if (deferredSavedReadRef.current) setBookmarked(readSaved());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ---- Analytics ---------------------------------------------------------
   // Two events fire on every parcel-detail render:
