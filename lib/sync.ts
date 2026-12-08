@@ -7,7 +7,7 @@
 //   permit_status = 'Permit Issued'
 //   AND (expired_date IS NULL OR expired_date > today)
 //
-// Pagination: SoQL caps a single page at 50 000 rows. We loop with $offset
+// Pagination: 10 000 rows per request (SoQL allows 50 000). We loop with $offset
 // until we get a short page. Today's dataset is ~105 000 rows.
 //
 // Completeness: before fetching we ask DOB NOW how many rows match the same
@@ -24,7 +24,9 @@
 import { getPool } from './db.js';
 
 const DOB_NOW_URL = 'https://data.cityofnewyork.us/resource/rbx6-tga4.json';
-const FETCH_PAGE_SIZE = 50_000;
+/** Rows per request. Small pages keep each download short, so a dropped
+ *  connection costs one quick retry instead of a 25 MB re-download. */
+const FETCH_PAGE_SIZE = 10_000;
 const INSERT_BATCH_SIZE = 500; // 500 × 26 cols = 13 000 placeholders, well under 65 535 PG limit
 /** Fetched rows may differ from DOB's count by this much (rows change mid-fetch). */
 const COUNT_TOLERANCE = 0.01;
@@ -32,7 +34,7 @@ const COUNT_TOLERANCE = 0.01;
 const MIN_ROWS = 50_000;
 /** Waits before each retry of a DOB request that failed with a 5xx or a network error. */
 const RETRY_DELAYS_MS = [2_000, 8_000, 30_000];
-/** Per-request ceiling; a 50K-row page can take over a minute on a slow link. */
+/** Per-request ceiling; generous for a 10K-row page on a slow link. */
 const REQUEST_TIMEOUT_MS = 90_000;
 
 export interface SyncResult {
@@ -138,11 +140,15 @@ async function fetchDobJson<T>(url: URL, label: string): Promise<T> {
         headers: socrataHeaders(),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
+      if (response.ok) {
+        // Read the body inside the try: DOB can drop the connection mid
+        // download ("terminated"), which must retry like any network error.
+        return (await response.json()) as T;
+      }
     } catch (err) {
       lastError = `network error (${err instanceof Error ? err.message : String(err)})`;
       continue;
     }
-    if (response.ok) return (await response.json()) as T;
     lastError = `${response.status} ${response.statusText}`;
     if (response.status < 500) break;
   }
