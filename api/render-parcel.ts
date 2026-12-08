@@ -256,6 +256,29 @@ function parcelFromLookup(result: ParcelLookup): Parcel | null {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  try {
+    await renderParcel(req, res);
+  } catch (err) {
+    // Last resort: never fail a parcel URL with a 5xx. Serve the plain app
+    // shell, noindex, short cache, exactly like a data-layer outage.
+    console.error('[render-parcel] unexpected failure', err);
+    if (process.env.VERCEL_ENV !== 'production') {
+      res.setHeader('X-Render-Error', String(err instanceof Error ? err.stack ?? err.message : err).slice(0, 900).replace(/\s+/g, ' '));
+    }
+    let html = cachedDistHtml ?? '';
+    try {
+      html = html || (await getBaseHtml(req));
+    } catch {
+      // nothing more to try
+    }
+    html = upsertHeadTag(html, /<meta name="robots"[^>]*\/?>/i, '<meta name="robots" content="noindex, follow" />');
+    res.setHeader('Cache-Control', CACHE_ERROR);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.status(200).send(html);
+  }
+}
+
+async function renderParcel(req: VercelRequest, res: VercelResponse) {
   const bbl = String(req.query.bbl ?? '').trim();
   let html = await getBaseHtml(req);
   const site = getSiteUrl(requestOrigin(req, 'https'));
