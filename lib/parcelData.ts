@@ -1,0 +1,100 @@
+// ---------------------------------------------------------------------------
+// lib/parcelData.ts
+// Shared parcel lookup for /parcel/{bbl} (server render) and
+// /api/parcels/{bbl} (client fetch), so both agree on what a parcel is.
+//
+// The permits table only holds ACTIVE permits (see lib/sync.ts). When a BBL
+// has no rows there, we ask DOB NOW (rbx6-tga4) live to tell apart:
+//   expired  - DOB has permits for the BBL, none active: render the parcel
+//              with its history, noindex, keep shared links working.
+//   none     - DOB has never had a permit for the BBL: 404.
+//   error    - DB or DOB failed: caller serves the app shell with a 200
+//              and noindex, never a 404, so an outage can't deindex pages.
+// Results are cached at the CDN by the callers (6h fresh, 24h stale).
+// ---------------------------------------------------------------------------
+
+import { sql } from './db.js';
+import type { RawPermitRow } from '../src/types/index.js';
+
+const DOB_NOW_URL = 'https://data.cityofnewyork.us/resource/rbx6-tga4.json';
+const DOB_TIMEOUT_MS = 4_000;
+/** Cap on history rows pulled live per parcel; keeps the sheet and HTML lean. */
+const DOB_HISTORY_LIMIT = 100;
+
+export type ParcelLookup =
+  | { kind: 'active'; rows: RawPermitRow[] }
+  | { kind: 'expired'; rows: RawPermitRow[] }
+  | { kind: 'none' }
+  | { kind: 'invalid' }
+  | { kind: 'error'; reason: string };
+
+/** NYC BBL: borough digit 1-5, 5-digit block, 4-digit lot. */
+export function isValidBbl(bbl: string): boolean {
+  return /^[1-5]\d{9}$/.test(bbl);
+}
+
+export async function getDbRowsForBbl(bbl: string): Promise<RawPermitRow[]> {
+  const rows = await sql`
+    SELECT
+      borough, community_board, council_district, census_tract, nta,
+      bin, bbl, house_no, street_name,
+      job_filing_number, job_doc_number, tracking_number, sequence_number,
+      work_permit, work_permit_type, permit_status, filing_reason,
+      work_type, work_on_floor, job_description, estimated_job_cost,
+      approved_date, issued_date, expired_date, latitude, longitude
+    FROM permits
+    WHERE bbl = ${bbl}
+  `;
+  return rows as RawPermitRow[];
+}
+
+/** Every DOB NOW permit for a BBL, most recent first. Throws on failure. */
+export async function fetchDobRowsForBbl(bbl: string): Promise<RawPermitRow[]> {
+  const url = new URL(DOB_NOW_URL);
+  url.searchParams.set('$where', `bbl='${bbl}'`);
+  url.searchParams.set('$order', 'issued_date DESC');
+  url.searchParams.set('$limit', String(DOB_HISTORY_LIMIT));
+
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (process.env.SOCRATA_APP_TOKEN) {
+    headers['X-App-Token'] = process.env.SOCRATA_APP_TOKEN;
+  }
+
+  const res = await fetch(url, {
+    headers,
+    signal: AbortSignal.timeout(DOB_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`DOB NOW ${res.status} ${res.statusText}`);
+  const rows = (await res.json()) as RawPermitRow[];
+  if (!Array.isArray(rows)) throw new Error('DOB NOW returned a non-array body');
+  // DOB NOW publishes the cost as `estimated_job_costs`; our table (and the
+  // client) use `estimated_job_cost`.
+  return rows.map((r) =>
+    r.estimated_job_cost === undefined && r.estimated_job_costs !== undefined
+      ? { ...r, estimated_job_cost: r.estimated_job_costs }
+      : r,
+  );
+}
+
+export async function lookupParcelRows(bbl: string): Promise<ParcelLookup> {
+  if (!isValidBbl(bbl)) return { kind: 'invalid' };
+
+  let dbRows: RawPermitRow[];
+  try {
+    dbRows = await getDbRowsForBbl(bbl);
+  } catch (err) {
+    console.error('[parcelData] db lookup failed for', bbl, err);
+    return { kind: 'error', reason: 'db' };
+  }
+  if (dbRows.length > 0) return { kind: 'active', rows: dbRows };
+
+  try {
+    const dobRows = await fetchDobRowsForBbl(bbl);
+    return dobRows.length > 0
+      ? { kind: 'expired', rows: dobRows }
+      : { kind: 'none' };
+  } catch (err) {
+    console.error('[parcelData] DOB fallback failed for', bbl, err);
+    return { kind: 'error', reason: 'dob' };
+  }
+}

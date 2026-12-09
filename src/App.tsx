@@ -37,6 +37,7 @@ import ParcelDetailSheet from './components/ParcelDetailSheet';
 import CityExplorerSwitcher from './components/CityExplorerSwitcher';
 import { lookupBblByLatLng } from './services/geosearch';
 import type { Bbox } from './services/dataService';
+import { setHydrating } from './services/hydration';
 
 /**
  * Debounce delay before turning a moveend into a bbox refetch. Long enough
@@ -289,7 +290,16 @@ function parseParcelBblFromPath(pathname: string): string | null {
 // App component
 // ---------------------------------------------------------------------------
 
-export default function App() {
+interface AppProps {
+  /**
+   * Parcel rendered on the server for a /parcel/{bbl} page. When present the
+   * sheet starts open on the first render, so the client's first render
+   * matches the server HTML and hydrates it instead of replacing it.
+   */
+  initialParcel?: Parcel | null;
+}
+
+export default function App({ initialParcel = null }: AppProps = {}) {
   // Bbox is the source of truth for which permits are loaded. It updates
   // on debounced map moveend (see handleMapReady) and gets clamped server-
   // side to NYC's extent. `loadParcelByBbl` covers BBL-specific paths that
@@ -305,8 +315,10 @@ export default function App() {
     loading: searchLoading,
   } = useSearch();
 
-  const [selectedParcel, setSelectedParcel] = useState<Parcel | null>(null);
-  const [sheetSource, setSheetSource] = useState<SheetSource>('map');
+  const [selectedParcel, setSelectedParcel] = useState<Parcel | null>(initialParcel);
+  const [sheetSource, setSheetSource] = useState<SheetSource>(
+    initialParcel ? 'share_link' : 'map',
+  );
   const mapInstanceRef = useRef<MapboxMap | null>(null);
   // State (not just ref) so the auto-fly effect re-runs when the map loads
   // after a cold-start hydration that already set selectedParcel.
@@ -316,28 +328,61 @@ export default function App() {
   // The URL is the source of truth for which parcel is open. On mount we
   // parse it once to figure out if we landed on a deep link; everything
   // after that is driven by selectedParcel state via pushState/popstate.
-  const initialBblFromUrl = useMemo(() => parseParcelBblFromPath(window.location.pathname), []);
+  //
+  // The landing URL is left untouched (query string included, so src and
+  // utm_* survive) until the deep-linked parcel has resolved. Earlier this
+  // pushed "/" while the parcel was loading and then "/parcel/{bbl}",
+  // which dropped the query and added a stray history entry.
+  const initialBblFromUrl = useMemo(
+    () =>
+      typeof window === 'undefined'
+        ? initialParcel?.bbl ?? null
+        : parseParcelBblFromPath(window.location.pathname),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   const initialHydratedRef = useRef(false);
+  /** True once the landing URL has been resolved; gates URL syncing. */
+  const urlReadyRef = useRef(false);
 
-  // Hydrate from URL on mount — only fires for cold-start /parcel/{bbl} hits.
-  // Fetches the parcel directly via loadParcelByBbl regardless of viewport.
+  // First commit is done: components may read browser-only state again.
+  useEffect(() => {
+    setHydrating(false);
+  }, []);
+
+  // Hydrate from URL on mount: only fires for cold-start /parcel/{bbl} hits
+  // that did not arrive server-rendered. Fetches the parcel directly via
+  // loadParcelByBbl regardless of viewport.
   useEffect(() => {
     if (initialHydratedRef.current) return;
     initialHydratedRef.current = true;
 
-    if (!initialBblFromUrl) return;
+    if (!initialBblFromUrl || initialParcel) {
+      urlReadyRef.current = true;
+      return;
+    }
 
     loadParcelByBbl(initialBblFromUrl).then((parcel) => {
+      urlReadyRef.current = true;
       if (parcel) {
         setSelectedParcel(parcel);
         setSheetSource('share_link');
+      } else {
+        // Nothing to show: land on the map at "/" (as before), replacing the
+        // dead deep link instead of stacking a history entry on top of it.
+        window.history.replaceState(
+          { bbl: null },
+          '',
+          `/${window.location.search}${window.location.hash}`,
+        );
       }
     });
-  }, [initialBblFromUrl, loadParcelByBbl]);
+  }, [initialBblFromUrl, initialParcel, loadParcelByBbl]);
 
-  // Keep the URL in sync with selection state (after the initial hydration).
+  // Keep the URL in sync with selection state (after the landing URL has
+  // resolved). Moving to a different path starts a clean URL.
   useEffect(() => {
-    if (!initialHydratedRef.current) return;
+    if (!urlReadyRef.current) return;
     const targetPath = selectedParcel ? `/parcel/${selectedParcel.bbl}` : '/';
     if (window.location.pathname !== targetPath) {
       window.history.pushState({ bbl: selectedParcel?.bbl ?? null }, '', targetPath);

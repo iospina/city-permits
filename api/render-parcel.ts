@@ -1,62 +1,56 @@
 // ---------------------------------------------------------------------------
 // /api/render-parcel
-// Server-rendered HTML wrapper for /parcel/{bbl} share links.
+// Server-rendered HTML for /parcel/{bbl} (vercel.json rewrites to here).
 //
-// Why we need this:
-//   Social-media link unfurlers (LinkedIn, iMessage, Twitter, Slack,
-//   Reddit) do NOT execute JavaScript when scraping for Open Graph
-//   metadata. They fetch the URL once, parse the HTML response, and read
-//   `og:title` / `og:description` / `og:image` straight out of the static
-//   markup. So per-parcel preview cards require server-side substitution
-//   of those tags before the SPA bundle even runs.
+// What the response carries:
+//   - Per-parcel <title>, meta description, canonical, robots, OG/Twitter.
+//   - The app itself rendered to HTML with the parcel sheet open, so the
+//     address, permit list and dates are in the raw HTML before the map
+//     loads. The parcel JSON rides along in window.__CP_SSR__ and main.tsx
+//     hydrates the markup instead of replacing it.
 //
-// How it works:
-//   In production, vercel.json rewrites every /parcel/(.*) request to
-//   /api/render-parcel?bbl=$1. This handler:
-//     1. Reads the post-build index.html (falls back to source index.html
-//        in dev).
-//     2. Looks up a quick parcel summary in Postgres: representative
-//        address + total active-permit count.
-//     3. Substitutes per-parcel OG/Twitter meta tags into the HTML.
-//     4. Returns the modified HTML so the SPA bundle hydrates normally
-//        once the browser parses it.
+// Parcel states (see lib/parcelData.ts):
+//   active   - 200, indexable, in the sitemap.
+//   expired  - 200, noindex, rendered with its permit history.
+//   none     - unknown BBL or never had a permit: 404 + app shell, noindex.
+//   invalid  - malformed BBL: 404 + app shell, noindex.
+//   error    - DB or DOB failure: 200 + app shell, noindex, short cache.
+//              Never a 404, so an outage can't deindex pages.
 //
-//   For an unknown / malformed BBL, we serve the unmodified index.html
-//   (the SPA itself will handle the missing-parcel case at hydration time).
+// Caching: CDN holds successful responses 6h and may serve them stale for a
+// further 24h while revalidating (ISR equivalent for a non-Next app).
 // ---------------------------------------------------------------------------
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { sql } from '../lib/db.js';
+import { pathToFileURL } from 'node:url';
+import { lookupParcelRows, type ParcelLookup } from '../lib/parcelData.js';
+import { getSiteUrl } from '../lib/site.js';
 import { findVenueAliasByBbl } from '../src/services/venueAliases.js';
-import { formatStreetAddress, formatBorough } from '../src/utils/formatters.js';
+import {
+  cleanJobDescription,
+  formatBorough,
+  formatStreetAddress,
+} from '../src/utils/formatters.js';
+import type { Parcel, Permit, RawPermitRow } from '../src/types/index.js';
 
-interface ParcelSummaryRow {
-  house_no: string | null;
-  street_name: string | null;
-  borough: string | null;
-  total: number;
-}
+const CACHE_OK = 'public, s-maxage=21600, stale-while-revalidate=86400';
+const CACHE_ERROR = 'public, s-maxage=60';
+const DESCRIPTION_MAX = 160;
+
+// ---------------------------------------------------------------------------
+// Base HTML and SSR module
+// ---------------------------------------------------------------------------
 
 let cachedDistHtml: string | null = null;
 
 /**
- * Get the base HTML to wrap with parcel-specific OG tags.
- *
- * Production (after `vite build`): reads dist/index.html from disk, which
- * has the post-build hashed asset references and needs no transforms. We
- * cache it once per cold-start because it doesn't change between requests.
- *
- * Development (`vercel dev`): fetches the same-origin / from the dev
- * server. Vite transforms the source index.html on every request to
- * inject the React Fast Refresh preamble and the @vite/client HMR
- * runtime; a plain readFileSync on the source HTML would skip those
- * transforms and break SPA hydration. We do NOT cache the dev HTML
- * because Vite's transforms can change between restarts.
+ * Production (after `vite build`): dist/index.html with hashed assets,
+ * cached per cold start. Development (`vercel dev`): fetch / from the dev
+ * server so Vite's HMR transforms are present (not cached).
  */
 async function getBaseHtml(req: VercelRequest): Promise<string> {
-  // Production path: bundled dist/index.html.
   if (cachedDistHtml !== null) return cachedDistHtml;
 
   const distPath = resolve(process.cwd(), 'dist/index.html');
@@ -65,15 +59,7 @@ async function getBaseHtml(req: VercelRequest): Promise<string> {
     return cachedDistHtml;
   }
 
-  // Dev path: fetch the framework-served HTML from the same origin so
-  // we pick up Vite's transforms.
-  const proto =
-    (req.headers['x-forwarded-proto'] as string | undefined) ?? 'http';
-  const host =
-    (req.headers['x-forwarded-host'] as string | undefined) ??
-    (req.headers.host as string | undefined) ??
-    'localhost:3000';
-  const url = `${proto}://${host}/`;
+  const url = `${requestOrigin(req, 'http')}/`;
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(
@@ -82,6 +68,33 @@ async function getBaseHtml(req: VercelRequest): Promise<string> {
   }
   return response.text();
 }
+
+interface SsrModule {
+  renderParcelApp: (parcel: Parcel) => string;
+  groupRowsIntoParcels: (rows: RawPermitRow[]) => Parcel[];
+}
+let cachedSsr: SsrModule | null | undefined;
+
+/**
+ * Load dist-server/entry-server.js (built by `vite build --ssr`): the app
+ * renderer plus the client's own row grouping. Absent in `vercel dev`; then
+ * parcel pages fall back to the plain app shell.
+ */
+async function getSsrModule(): Promise<SsrModule | null> {
+  if (cachedSsr !== undefined) return cachedSsr;
+  const path = resolve(process.cwd(), 'dist-server/entry-server.js');
+  if (!existsSync(path)) {
+    console.warn('[render-parcel] dist-server/entry-server.js missing; no SSR');
+    cachedSsr = null;
+    return null;
+  }
+  cachedSsr = (await import(pathToFileURL(path).href)) as SsrModule;
+  return cachedSsr;
+}
+
+// ---------------------------------------------------------------------------
+// HTML helpers
+// ---------------------------------------------------------------------------
 
 function escapeHtml(s: string): string {
   return s
@@ -94,177 +107,244 @@ function escapeAttr(s: string): string {
   return escapeHtml(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-/**
- * Replace a meta tag with the given selector. Idempotent — if the tag
- * is missing from the source HTML, we leave the HTML unchanged rather
- * than silently inject a partial tag.
- */
-function replaceMeta(
-  html: string,
-  pattern: RegExp,
-  replacement: string,
-): string {
-  return pattern.test(html) ? html.replace(pattern, replacement) : html;
+/** JSON safe to inline in a <script> block. */
+function inlineJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }
 
-function deriveOriginFromRequest(req: VercelRequest): string {
-  // Vercel sets x-forwarded-host / x-forwarded-proto on edge routes.
+/** Replace a tag if present; never inject a partial tag. */
+function replaceTag(html: string, pattern: RegExp, replacement: string): string {
+  return pattern.test(html) ? html.replace(pattern, () => replacement) : html;
+}
+
+/** Insert (or replace) a tag just before </head>. */
+function upsertHeadTag(html: string, pattern: RegExp, tag: string): string {
+  if (pattern.test(html)) return html.replace(pattern, () => tag);
+  return html.replace('</head>', () => `    ${tag}\n  </head>`);
+}
+
+function requestOrigin(req: VercelRequest, fallbackProto: string): string {
   const proto =
-    (req.headers['x-forwarded-proto'] as string | undefined) ?? 'https';
+    (req.headers['x-forwarded-proto'] as string | undefined) ?? fallbackProto;
   const host =
     (req.headers['x-forwarded-host'] as string | undefined) ??
     (req.headers.host as string | undefined) ??
-    'citypermits.vercel.app';
+    'localhost:3000';
   return `${proto}://${host}`;
 }
 
-export default async function handler(
-  req: VercelRequest,
-  res: VercelResponse,
-) {
-  const bbl = String(req.query.bbl ?? '').trim();
-  const isValidBbl = /^\d{10}$/.test(bbl);
+// ---------------------------------------------------------------------------
+// Copy
+// ---------------------------------------------------------------------------
 
-  let html: string;
-  try {
-    html = await getBaseHtml(req);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error('[render-parcel] template load failed:', message);
-    res.status(500).send(`Template error: ${message}`);
-    return;
+function permitDate(p: Permit): string {
+  return p.issuedDate || p.approvedDate || '';
+}
+
+function byMostRecent(a: Permit, b: Permit): number {
+  return permitDate(b).localeCompare(permitDate(a));
+}
+
+/** "2026-11-03T00:00:00.000" -> "Nov 3, 2026". Date part only, no TZ drift. */
+function formatDay(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return '';
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+/** "a", "a and b", "a, b and c" */
+function joinList(items: string[]): string {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+function workTypesOf(permits: Permit[]): string[] {
+  const seen = new Set<string>();
+  for (const p of permits) {
+    const t = p.workType.trim().toLowerCase();
+    if (t) seen.add(t);
+  }
+  return [...seen];
+}
+
+/** Lowercase the first letter of a cleaned job description for mid-sentence use. */
+function midSentence(desc: string): string {
+  const d = cleanJobDescription(desc).replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!d) return '';
+  // Keep a leading acronym ("DOB", "NYCHA") as is.
+  if (/^[A-Z]{2,}\b/.test(d)) return d;
+  return d.charAt(0).toLowerCase() + d.slice(1);
+}
+
+/**
+ * First sentence of a job description, or null if it can't be shown whole
+ * within `max` characters. Never cut mid-phrase: a clipped description
+ * reads worse than none.
+ */
+function firstSentenceWithin(s: string, max: number): string | null {
+  const first = s.split(/(?<=[.!?])\s+|;\s+/)[0].replace(/[.,;:\s]+$/, '').trim();
+  return first && first.length <= max ? first : null;
+}
+
+/**
+ * One plain-language sentence: what work, status, most recent permit date,
+ * and, when it fits, what the latest filing says is being built.
+ */
+export function buildDescription(parcel: Parcel): string {
+  const active = [...parcel.activePermits].sort(byMostRecent);
+
+  if (active.length > 0) {
+    const n = active.length;
+    const noun = n === 1 ? 'permit' : 'permits';
+    const types = workTypesOf(active).slice(0, 3);
+    const typeClause = types.length ? ` for ${joinList(types)} work` : '';
+    const latest = active[0];
+    const day = formatDay(permitDate(latest));
+    const base = `${n} active DOB ${noun}${typeClause}`;
+    const dated = day ? `${base}, the most recent issued ${day}` : base;
+    const room = DESCRIPTION_MAX - dated.length - ', for .'.length;
+    const what = firstSentenceWithin(midSentence(latest.jobDescription), room);
+    return what ? `${dated}, for ${what}.` : `${dated}.`;
   }
 
-  if (isValidBbl) {
+  const history = [...parcel.permitHistory].sort(byMostRecent);
+  const last = history[0];
+  if (!last) return 'No active construction permits at this address.';
+  const type = last.workType.trim().toLowerCase();
+  const expired = formatDay(last.expiredDate);
+  const issued = formatDay(permitDate(last));
+  const what = type ? `the last DOB permit here, for ${type} work,` : 'the last DOB permit here';
+  if (expired) return `No active construction permits; ${what} expired ${expired}.`;
+  if (issued) return `No active construction permits; ${what} was issued ${issued}.`;
+  return 'No active construction permits at this address.';
+}
+
+export function buildTitle(parcel: Parcel): string {
+  const addr = formatStreetAddress(parcel.displayAddress);
+  const borough = parcel.borough ? formatBorough(parcel.borough) : '';
+  const place = borough ? `${addr}, ${borough}` : addr;
+  const n = parcel.activePermits.length;
+  const count =
+    n === 0 ? 'No active permits' : `${n} active ${n === 1 ? 'permit' : 'permits'}`;
+  return `${place} · ${count} | City Permits`;
+}
+
+/** Share-card title: venue name when the BBL has one (Brooklyn Mirage etc.). */
+function buildOgTitle(parcel: Parcel): string {
+  const alias = findVenueAliasByBbl(parcel.bbl);
+  if (alias) return `${alias.name}, ${alias.borough}`;
+  const addr = formatStreetAddress(parcel.displayAddress);
+  const borough = parcel.borough ? formatBorough(parcel.borough) : '';
+  return borough ? `${addr}, ${borough}` : addr;
+}
+
+// ---------------------------------------------------------------------------
+// Handler
+// ---------------------------------------------------------------------------
+
+function parcelFromLookup(result: ParcelLookup, ssr: SsrModule | null): Parcel | null {
+  if (!ssr) return null;
+  if (result.kind !== 'active' && result.kind !== 'expired') return null;
+  return ssr.groupRowsIntoParcels(result.rows)[0] ?? null;
+}
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  try {
+    await renderParcel(req, res);
+  } catch (err) {
+    // Last resort: never fail a parcel URL with a 5xx. Serve the plain app
+    // shell, noindex, short cache, exactly like a data-layer outage.
+    console.error('[render-parcel] unexpected failure', err);
+    if (process.env.VERCEL_ENV !== 'production') {
+      res.setHeader('X-Render-Error', String(err instanceof Error ? err.stack ?? err.message : err).slice(0, 900).replace(/\s+/g, ' '));
+    }
+    let html = cachedDistHtml ?? '';
     try {
-      // Plurality picker: pick the (house_no, street_name) pair that has
-      // the most permit filings at this BBL. See api/og/[bbl].tsx for the
-      // longer rationale — multi-door BBLs (Brooklyn Mirage, Pacific Park,
-      // Chinatown jail, plus many other NYC parcels) would otherwise
-      // surface a random door's address.
-      const rows = (await sql`
-        WITH bbl_permits AS (
-          SELECT house_no, street_name, borough
-          FROM permits
-          WHERE bbl = ${bbl}
-        ),
-        counts AS (
-          SELECT house_no, street_name, COUNT(*)::int AS n
-          FROM bbl_permits
-          GROUP BY house_no, street_name
-        ),
-        winner AS (
-          SELECT house_no, street_name
-          FROM counts
-          ORDER BY n DESC, house_no, street_name
-          LIMIT 1
-        )
-        SELECT
-          p.house_no,
-          p.street_name,
-          p.borough,
-          (SELECT COUNT(*)::int FROM bbl_permits) AS total
-        FROM bbl_permits p
-        JOIN winner w
-          ON p.house_no = w.house_no AND p.street_name = w.street_name
-        LIMIT 1
-      `) as ParcelSummaryRow[];
+      html = html || (await getBaseHtml(req));
+    } catch {
+      // nothing more to try
+    }
+    html = upsertHeadTag(html, /<meta name="robots"[^>]*\/?>/i, '<meta name="robots" content="noindex, follow" />');
+    res.setHeader('Cache-Control', CACHE_ERROR);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.status(200).send(html);
+  }
+}
 
-      if (rows.length > 0) {
-        const r = rows[0];
-        const houseNo = (r.house_no ?? '').trim();
-        const streetName = (r.street_name ?? '').replace(/\s+/g, ' ').trim();
-        // Apply the same Title Case + street-suffix abbreviation treatment
-        // the in-app H1 uses, so share cards and tab titles read as
-        // "112 White St, Manhattan" rather than "112 WHITE STREET, Manhattan".
-        const addr = formatStreetAddress(
-          [houseNo, streetName].filter(Boolean).join(' '),
-        );
-        const borough = r.borough ? formatBorough(r.borough) : '';
-        const total = r.total;
-        const noun = total === 1 ? 'permit' : 'permits';
+async function renderParcel(req: VercelRequest, res: VercelResponse) {
+  const bbl = String(req.query.bbl ?? '').trim();
+  let html = await getBaseHtml(req);
+  const site = getSiteUrl(requestOrigin(req, 'https'));
+  const canonical = `${site}/parcel/${bbl}`;
 
-        // If this BBL is in our hand-curated venue alias table (Brooklyn
-        // Mirage, Pacific Park, etc.), use its recognizable display name
-        // for the share card instead of whichever sub-address the rep
-        // row happens to surface (e.g., "135 Washington Walk"). The
-        // alias name and borough are already correctly cased in the
-        // table — friendly-name overrides pass through unchanged.
-        const alias = findVenueAliasByBbl(bbl);
-        const ogTitle = alias
-          ? `${alias.name}, ${alias.borough}`
-          : borough
-          ? `${addr}, ${borough}`
-          : addr || 'City Permits';
-        const ogDescription = `${total} active construction ${noun} at this address. City Permits shows the public DOB record for what's actually being built across NYC.`;
-        const origin = deriveOriginFromRequest(req);
-        const ogUrl = `${origin}/parcel/${bbl}`;
+  const [result, ssr] = await Promise.all([lookupParcelRows(bbl), getSsrModule()]);
+  const parcel = parcelFromLookup(result, ssr);
 
-        html = replaceMeta(
-          html,
-          /<title>[^<]*<\/title>/,
-          `<title>${escapeHtml(`${ogTitle} — ${total} active ${noun} | City Permits`)}</title>`,
-        );
-        html = replaceMeta(
-          html,
-          /<meta name="description"[^>]*\/?>/i,
-          `<meta name="description" content="${escapeAttr(ogDescription)}" />`,
-        );
-        html = replaceMeta(
-          html,
-          /<meta property="og:title"[^>]*\/?>/i,
-          `<meta property="og:title" content="${escapeAttr(ogTitle)}" />`,
-        );
-        html = replaceMeta(
-          html,
-          /<meta property="og:description"[^>]*\/?>/i,
-          `<meta property="og:description" content="${escapeAttr(ogDescription)}" />`,
-        );
-        html = replaceMeta(
-          html,
-          /<meta property="og:url"[^>]*\/?>/i,
-          `<meta property="og:url" content="${escapeAttr(ogUrl)}" />`,
-        );
-        html = replaceMeta(
-          html,
-          /<meta name="twitter:title"[^>]*\/?>/i,
-          `<meta name="twitter:title" content="${escapeAttr(ogTitle)}" />`,
-        );
-        html = replaceMeta(
-          html,
-          /<meta name="twitter:description"[^>]*\/?>/i,
-          `<meta name="twitter:description" content="${escapeAttr(ogDescription)}" />`,
-        );
+  // Status, robots and cache by case.
+  let status = 200;
+  let cache = CACHE_OK;
+  let indexable = false;
+  if (result.kind === 'invalid' || result.kind === 'none') {
+    status = 404;
+  } else if (result.kind === 'error' || !parcel) {
+    cache = CACHE_ERROR;
+  } else if (parcel && parcel.activePermits.length > 0) {
+    indexable = true;
+  }
 
-        // Per-parcel OG image — Edge function at /api/og/{bbl} returns a
-        // 1200×630 PNG with the parcel's address and permit count. Each
-        // shared link gets its own unique unfurl preview instead of the
-        // generic site-wide og-image.png.
-        const ogImageUrl = `${origin}/api/og/${bbl}`;
-        html = replaceMeta(
-          html,
-          /<meta property="og:image"[^>]*\/?>/i,
-          `<meta property="og:image" content="${escapeAttr(ogImageUrl)}" />`,
-        );
-        html = replaceMeta(
-          html,
-          /<meta name="twitter:image"[^>]*\/?>/i,
-          `<meta name="twitter:image" content="${escapeAttr(ogImageUrl)}" />`,
+  html = upsertHeadTag(
+    html,
+    /<meta name="robots"[^>]*\/?>/i,
+    `<meta name="robots" content="${indexable ? 'index, follow' : 'noindex, follow'}" />`,
+  );
+
+  if (parcel) {
+    const title = buildTitle(parcel);
+    const description = buildDescription(parcel);
+    const ogTitle = buildOgTitle(parcel);
+    const ogImage = `${site}/api/og/${bbl}`;
+
+    html = replaceTag(html, /<title>[^<]*<\/title>/, `<title>${escapeHtml(title)}</title>`);
+    html = replaceTag(html, /<meta name="description"[^>]*\/?>/i, `<meta name="description" content="${escapeAttr(description)}" />`);
+    html = upsertHeadTag(html, /<link rel="canonical"[^>]*\/?>/i, `<link rel="canonical" href="${escapeAttr(canonical)}" />`);
+    html = replaceTag(html, /<meta property="og:title"[^>]*\/?>/i, `<meta property="og:title" content="${escapeAttr(ogTitle)}" />`);
+    html = replaceTag(html, /<meta property="og:description"[^>]*\/?>/i, `<meta property="og:description" content="${escapeAttr(description)}" />`);
+    html = replaceTag(html, /<meta property="og:url"[^>]*\/?>/i, `<meta property="og:url" content="${escapeAttr(canonical)}" />`);
+    html = replaceTag(html, /<meta property="og:image"[^>]*\/?>/i, `<meta property="og:image" content="${escapeAttr(ogImage)}" />`);
+    html = replaceTag(html, /<meta name="twitter:title"[^>]*\/?>/i, `<meta name="twitter:title" content="${escapeAttr(ogTitle)}" />`);
+    html = replaceTag(html, /<meta name="twitter:description"[^>]*\/?>/i, `<meta name="twitter:description" content="${escapeAttr(description)}" />`);
+    html = replaceTag(html, /<meta name="twitter:image"[^>]*\/?>/i, `<meta name="twitter:image" content="${escapeAttr(ogImage)}" />`);
+
+    try {
+      if (ssr) {
+        const appHtml = ssr.renderParcelApp(parcel);
+        html = html.replace(
+          /<div id="root"><\/div>/,
+          () =>
+            `<div id="root">${appHtml}</div>\n    <script>window.__CP_SSR__=${inlineJson({ parcel })}</script>`,
         );
       }
     } catch (err) {
-      // DB read failed — log and serve the unmodified template. Better
-      // a generic preview card than a 500 for a share link.
-      console.error('[render-parcel] db summary failed for bbl', bbl, err);
+      // Body render failed: the meta tags above still stand and the SPA
+      // mounts from scratch exactly as it did before SSR existed.
+      console.error('[render-parcel] SSR failed for bbl', bbl, err);
     }
+  } else {
+    // No parcel to show: generic page, but the canonical must not claim the
+    // homepage for a parcel URL.
+    html = html.replace(/\s*<link rel="canonical"[^>]*\/?>/i, '');
   }
 
-  // 5-minute fresh window, 15-minute stale-while-revalidate. The underlying
-  // permit summary only changes when the daily cron runs, so this is safe.
-  res.setHeader(
-    'Cache-Control',
-    'public, s-maxage=300, stale-while-revalidate=900',
-  );
+  res.setHeader('Cache-Control', cache);
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.status(200).send(html);
+  res.status(status).send(html);
 }

@@ -68,7 +68,7 @@ Production deployment is on Vercel.
 - Vercel Cron requires the **Pro** plan; free Hobby allows daily-cadence
   cron but caps function `maxDuration` at 60s, which is too tight for a
   full sync.
-- Required production env vars: `DATABASE_URL`, `CRON_SECRET`,
+- Required production env vars: `SITE_URL`, `DATABASE_URL`, `CRON_SECRET`,
   `SOCRATA_APP_TOKEN` (optional), `VITE_MAPBOX_ACCESS_TOKEN`,
   `VITE_POSTHOG_KEY` (optional).
 - `CRON_SECRET` should be a long random string (`openssl rand -hex 32`),
@@ -83,17 +83,36 @@ Realistic monthly cost: ~$20 (Vercel Pro). Database is on Neon free tier.
 api/                     Vercel serverless functions
   cron/sync-permits.ts   Daily cron → fills the permits table
   parcels.ts             GET /api/parcels, list-all
-  parcels/[bbl].ts       GET /api/parcels/:bbl, single BBL
+  parcels/[bbl].ts       GET /api/parcels/:bbl, single BBL (DOB NOW fallback
+                         for parcels with no active permits)
+  render-parcel.ts       /parcel/:bbl, server-rendered page + meta (SSR)
+  sitemap.ts             /sitemap.xml, active-permit parcels only
+  robots.ts              /robots.txt
 db/
   schema.sql             permits table definition (idempotent CREATEs)
 lib/
   db.ts                  Neon client (sql + Pool)
   sync.ts                runSync(), used by the cron handler and the CLI
+  parcelData.ts          Per-BBL lookup shared by the parcel page and API
+  site.ts                SITE_URL, the origin for every absolute URL
 scripts/
   init-db.ts             Apply db/schema.sql (npm run db:init)
   sync.ts                Run sync against DATABASE_URL (npm run db:sync)
 src/                     Vite + React client
+  entry-server.tsx       SSR entry, built to dist-server/ by `npm run build`
 ```
+
+## Parcel pages and SEO
+
+`/parcel/:bbl` is rendered on the server (`api/render-parcel.ts`) with the
+parcel sheet open, then hydrated by the client. Parcels with active permits
+are indexable and listed in `/sitemap.xml`; expired-only parcels render with
+their history but are `noindex`; unknown BBLs return 404. Responses are cached
+at the CDN for 6h (24h stale-while-revalidate).
+
+Env: `SITE_URL` (required for builds) sets the origin of canonical, OG,
+sitemap and robots URLs. `GOOGLE_SITE_VERIFICATION` (optional) adds the
+Search Console tag to every page.
 
 ## Data & filters
 
