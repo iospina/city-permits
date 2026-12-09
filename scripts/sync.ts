@@ -20,7 +20,7 @@ async function main(): Promise<void> {
   const result = await runSync();
   console.info(
     `Done. rows=${result.rowsSynced} ` +
-      `pages=${result.pagesFetched} ms=${result.durationMs}`,
+      `expected=${result.rowsExpected} pages=${result.pagesFetched} ms=${result.durationMs}`,
   );
 }
 

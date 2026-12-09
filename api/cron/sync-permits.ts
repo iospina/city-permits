@@ -26,7 +26,7 @@ export default async function handler(
     const result = await runSync();
     console.info(
       `[sync-permits] ok rows=${result.rowsSynced} ` +
-        `pages=${result.pagesFetched} ms=${result.durationMs}`,
+        `expected=${result.rowsExpected} pages=${result.pagesFetched} ms=${result.durationMs}`,
     );
     return res.status(200).json({ ok: true, ...result });
   } catch (err) {
