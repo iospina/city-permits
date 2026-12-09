@@ -3,7 +3,10 @@
 // Viewport-aware permit data hook.
 //
 // Strategy: each time the bbox prop changes, fetch /api/parcels?bbox=...
-// and merge the returned parcels into an accumulating Map<bbl, Parcel> cache.
+// (one light point per parcel, no permits) and merge them into an
+// accumulating Map<bbl, Parcel> cache as `summaryOnly` parcels. A full
+// parcel (permits included) replaces its summary once loaded through
+// loadParcelByBbl, and is never downgraded back by a later bbox fetch.
 // Parcels the user has already loaded stick around as they pan, so a backpan
 // to a previously-visited area doesn't re-fetch and the markers don't flicker.
 //
@@ -19,13 +22,13 @@
 // ---------------------------------------------------------------------------
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Parcel, RawPermitRow } from '../types';
+import type { Parcel, ParcelPoint } from '../types';
 import {
-  fetchPermitRowsInBbox,
+  fetchParcelPointsInBbox,
   fetchPermitRowsForBbl,
   type Bbox,
 } from '../services/dataService';
-import { groupRowsIntoParcels } from '../services/parcelGrouping';
+import { groupRowsIntoParcels, parcelFromPoint } from '../services/parcelGrouping';
 
 // NYC's geographic extent (rounded outward for safety). Any reasonable
 // citywide view fits inside; anything bigger gets clamped here.
@@ -86,12 +89,16 @@ export function useParcels(bbox: Bbox | null): UseParcelsResult {
   const parcelsByBblRef = useRef(parcelsByBbl);
   parcelsByBblRef.current = parcelsByBbl;
 
-  const mergeRows = useCallback((rows: RawPermitRow[]) => {
-    if (rows.length === 0) return;
-    const grouped = groupRowsIntoParcels(rows);
+  const mergePoints = useCallback((points: ParcelPoint[]) => {
+    if (points.length === 0) return;
     setParcelsByBbl((prev) => {
       const next = new Map(prev);
-      for (const p of grouped) next.set(p.bbl, p);
+      for (const point of points) {
+        const existing = next.get(point.bbl);
+        // Keep a full parcel already loaded for its sheet.
+        if (existing && !existing.summaryOnly) continue;
+        next.set(point.bbl, parcelFromPoint(point));
+      }
       return next;
     });
   }, []);
@@ -109,11 +116,11 @@ export function useParcels(bbox: Bbox | null): UseParcelsResult {
     setLoading(true);
     setError(null);
 
-    fetchPermitRowsInBbox(clamped)
-      .then((rows) => {
+    fetchParcelPointsInBbox(clamped)
+      .then((points) => {
         if (cancelled) return;
         if (inflightKeyRef.current !== key) return; // stale response
-        mergeRows(rows);
+        mergePoints(points);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -129,7 +136,7 @@ export function useParcels(bbox: Bbox | null): UseParcelsResult {
     // The four numeric bbox properties are the real dependencies — using
     // bbox-object identity would re-fetch on every render since App.tsx
     // builds a fresh bbox object on each map move.
-  }, [bbox?.minLng, bbox?.minLat, bbox?.maxLng, bbox?.maxLat, mergeRows]);
+  }, [bbox?.minLng, bbox?.minLat, bbox?.maxLng, bbox?.maxLat, mergePoints]);
 
   // ---- Imperative single-BBL loader ---------------------------------------
   // Stable across renders — reads the live cache via parcelsByBblRef so
@@ -138,7 +145,7 @@ export function useParcels(bbox: Bbox | null): UseParcelsResult {
   const loadParcelByBbl = useCallback(
     async (bbl: string): Promise<Parcel | null> => {
       const cached = parcelsByBblRef.current.get(bbl);
-      if (cached) return cached;
+      if (cached && !cached.summaryOnly) return cached;
 
       try {
         const rows = await fetchPermitRowsForBbl(bbl);

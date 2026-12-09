@@ -53,6 +53,27 @@ export interface Parcel {
    * the representative `displayAddress`.
    */
   subAddresses: string[];
+  /**
+   * True for a map point built from /api/parcels?bbox= (position, address,
+   * active flag only; no permits). Load the full parcel with
+   * loadParcelByBbl before showing it in the sheet.
+   */
+  summaryOnly?: boolean;
+}
+
+/** One map point per parcel, as returned by /api/parcels?bbox=. */
+export interface ParcelPoint {
+  bbl: string;
+  house: string;
+  street: string;
+  borough: string;
+  nta: string;
+  lat: number;
+  lng: number;
+  /** Active permits at this BBL. */
+  active: number;
+  /** Every distinct "house_no street_name" filed at this BBL. */
+  addrs: string[];
 }
 
 // ---------------------------------------------------------------------------

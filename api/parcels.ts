@@ -1,6 +1,20 @@
 // ---------------------------------------------------------------------------
 // GET /api/parcels
-// Returns permits whose coordinates fall inside the requested viewport box.
+// Returns one map point per parcel (BBL) whose permits fall inside the
+// requested viewport box. Not the permits themselves: the map only needs a
+// position, an address to match search against, and whether the parcel has
+// an active permit. Full permit rows for one parcel come from
+// /api/parcels/[bbl] when its sheet opens.
+//
+// Why: after the Dec 2026 resync (~110K rows) the citywide view returned
+// every column of ~76K permits, 64 MB of JSON (7.4 MB gzipped) and ~3 s to
+// first paint of data. One point per parcel is roughly 100x smaller.
+//
+// Point fields mirror src/services/parcelGrouping.ts so the summary parcel
+// matches the full one: representative address = the house_no/street_name
+// pair with the most permits at the BBL (ties alphabetical), coords from
+// that pair's first row; `addrs` = every distinct sub-address (search
+// matches against all doors of multi-door parcels).
 //
 // Query params:
 //   bbox=minLng,minLat,maxLng,maxLat  — REQUIRED. Caps total area to 1° in
@@ -60,27 +74,70 @@ export default async function handler(
     });
   }
 
+  // Same "active" definition as the client (isPermitActive) and the sitemap,
+  // at day granularity. Dates are ISO text, so a lexical compare is exact.
+  const today = new Date().toISOString().slice(0, 10);
+
   try {
     const rows = await sql`
-      SELECT
-        borough, community_board, council_district, census_tract, nta,
-        bin, bbl, house_no, street_name,
-        job_filing_number, job_doc_number, tracking_number, sequence_number,
-        work_permit, work_permit_type, permit_status, filing_reason,
-        work_type, work_on_floor, job_description, estimated_job_cost,
-        approved_date, issued_date, expired_date, latitude, longitude
-      FROM permits
-      WHERE latitude  ~ '^-?[0-9]+(\.[0-9]+)?$'
-        AND longitude ~ '^-?[0-9]+(\.[0-9]+)?$'
-        AND latitude::double precision  BETWEEN ${bbox.minLat} AND ${bbox.maxLat}
-        AND longitude::double precision BETWEEN ${bbox.minLng} AND ${bbox.maxLng}
+      WITH r AS (
+        SELECT
+          id, bbl, borough, nta,
+          TRIM(COALESCE(house_no, ''))    AS h,
+          TRIM(COALESCE(street_name, '')) AS s,
+          latitude::double precision      AS lat,
+          longitude::double precision     AS lng,
+          (permit_status = 'Permit Issued'
+            AND (expired_date IS NULL OR expired_date = ''
+                 OR LEFT(expired_date, 10) > ${today})) AS active
+        FROM permits
+        WHERE bbl IS NOT NULL AND bbl <> ''
+          AND latitude  ~ '^-?[0-9]+(\.[0-9]+)?$'
+          AND longitude ~ '^-?[0-9]+(\.[0-9]+)?$'
+          AND latitude::double precision  BETWEEN ${bbox.minLat} AND ${bbox.maxLat}
+          AND longitude::double precision BETWEEN ${bbox.minLng} AND ${bbox.maxLng}
+      ),
+      tally AS (
+        SELECT bbl, h, s, COUNT(*) AS n FROM r GROUP BY bbl, h, s
+      ),
+      plurality AS (
+        SELECT DISTINCT ON (bbl) bbl, h, s
+        FROM tally
+        ORDER BY bbl, n DESC, (h || E'\t' || s) ASC
+      ),
+      rep AS (
+        SELECT DISTINCT ON (r.bbl) r.bbl, r.h, r.s, r.borough, r.nta, r.lat, r.lng
+        FROM r JOIN plurality p ON p.bbl = r.bbl AND p.h = r.h AND p.s = r.s
+        ORDER BY r.bbl, r.id
+      ),
+      agg AS (
+        SELECT
+          bbl,
+          COUNT(*) FILTER (WHERE active)::int AS active,
+          ARRAY_AGG(DISTINCT NULLIF(TRIM(h || ' ' || s), '')) AS addrs
+        FROM r GROUP BY bbl
+      )
+      SELECT rep.bbl, rep.h AS house, rep.s AS street, rep.borough, rep.nta,
+             rep.lat, rep.lng, agg.active, agg.addrs
+      FROM rep JOIN agg USING (bbl)
     `;
 
     res.setHeader(
       'Cache-Control',
       'public, s-maxage=86400, stale-while-revalidate=86400',
     );
-    return res.status(200).json(rows);
+    const points = (rows as Array<Record<string, unknown>>).map((r) => ({
+      bbl: r.bbl,
+      house: r.house,
+      street: r.street,
+      borough: r.borough,
+      nta: r.nta,
+      lat: r.lat,
+      lng: r.lng,
+      active: r.active,
+      addrs: ((r.addrs as Array<string | null>) ?? []).filter(Boolean),
+    }));
+    return res.status(200).json(points);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error('[GET /api/parcels] failed:', message);

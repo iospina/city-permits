@@ -13,7 +13,7 @@
 //      recent issuedDate (falling back to approvedDate).
 // ---------------------------------------------------------------------------
 
-import type { RawPermitRow, Permit, Parcel } from '../types';
+import type { RawPermitRow, Permit, Parcel, ParcelPoint } from '../types';
 import { isPermitActive } from './permitStatus';
 import { findVenueAliasByBbl } from './venueAliases';
 
@@ -217,4 +217,37 @@ export function groupRowsIntoParcels(rows: RawPermitRow[]): Parcel[] {
   }
 
   return parcels;
+}
+
+/**
+ * Build a map-only Parcel from a /api/parcels?bbox= point. Same id, address
+ * and alias rules as groupRowsIntoParcels, but no permits: `summaryOnly` is
+ * set so callers load the full parcel before opening its sheet.
+ */
+export function parcelFromPoint(point: ParcelPoint): Parcel {
+  const bbl = safeString(point.bbl);
+  const alias = findVenueAliasByBbl(bbl);
+  const house = safeString(point.house).trim();
+  const street = safeString(point.street).trim();
+  const representative =
+    house && street ? `${house} ${street}` : street || house || 'Unknown address';
+  return {
+    parcelId: bbl,
+    bbl,
+    bin: '',
+    displayAddress: alias ? alias.displayAddress : representative,
+    borough: safeString(point.borough),
+    nta: safeString(point.nta),
+    censusTract: '',
+    communityBoard: '',
+    councilDistrict: '',
+    latitude: Number(point.lat) || 0,
+    longitude: Number(point.lng) || 0,
+    hasActivePermit: point.active > 0,
+    activePermits: [],
+    permitHistory: [],
+    latestPermitSummary: null,
+    subAddresses: point.addrs ?? [],
+    summaryOnly: true,
+  };
 }
