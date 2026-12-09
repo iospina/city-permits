@@ -97,29 +97,35 @@ export default async function handler(
           AND latitude::double precision  BETWEEN ${bbox.minLat} AND ${bbox.maxLat}
           AND longitude::double precision BETWEEN ${bbox.minLng} AND ${bbox.maxLng}
       ),
-      tally AS (
-        SELECT bbl, h, s, COUNT(*) AS n FROM r GROUP BY bbl, h, s
-      ),
-      plurality AS (
-        SELECT DISTINCT ON (bbl) bbl, h, s
-        FROM tally
-        ORDER BY bbl, n DESC, (h || E'\t' || s) ASC
-      ),
-      rep AS (
-        SELECT DISTINCT ON (r.bbl) r.bbl, r.h, r.s, r.borough, r.nta, r.lat, r.lng
-        FROM r JOIN plurality p ON p.bbl = r.bbl AND p.h = r.h AND p.s = r.s
-        ORDER BY r.bbl, r.id
-      ),
-      agg AS (
+      -- One group per (bbl, address). Coords, borough and nta come from
+      -- the group's first row by id.
+      t AS (
         SELECT
-          bbl,
-          COUNT(*) FILTER (WHERE active)::int AS active,
-          ARRAY_AGG(DISTINCT NULLIF(TRIM(h || ' ' || s), '')) AS addrs
-        FROM r GROUP BY bbl
+          bbl, h, s,
+          COUNT(*)                             AS n,
+          COUNT(*) FILTER (WHERE active)       AS a,
+          (ARRAY_AGG(lat     ORDER BY id))[1]  AS lat,
+          (ARRAY_AGG(lng     ORDER BY id))[1]  AS lng,
+          (ARRAY_AGG(borough ORDER BY id))[1]  AS borough,
+          (ARRAY_AGG(nta     ORDER BY id))[1]  AS nta
+        FROM r
+        GROUP BY bbl, h, s
+      ),
+      -- Window functions instead of joins: right after a sync swap the
+      -- table has no planner statistics, and a join version of this query
+      -- fell into a nested loop that took 33 s on Neon (293 ms this way).
+      w AS (
+        SELECT
+          t.*,
+          ROW_NUMBER() OVER (PARTITION BY bbl ORDER BY n DESC, h || E'\t' || s) AS rk,
+          SUM(a) OVER (PARTITION BY bbl)::int AS active_count,
+          ARRAY_AGG(NULLIF(TRIM(h || ' ' || s), '')) OVER (PARTITION BY bbl) AS addrs
+        FROM t
       )
-      SELECT rep.bbl, rep.h AS house, rep.s AS street, rep.borough, rep.nta,
-             rep.lat, rep.lng, agg.active, agg.addrs
-      FROM rep JOIN agg USING (bbl)
+      SELECT bbl, h AS house, s AS street, borough, nta, lat, lng,
+             active_count AS active, addrs
+      FROM w
+      WHERE rk = 1
     `;
 
     res.setHeader(
