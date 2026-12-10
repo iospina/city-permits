@@ -16,7 +16,7 @@
 // back/forward to a /parcel/{bbl} URL, alias-suggestion resolution.
 // ---------------------------------------------------------------------------
 
-import type { RawPermitRow } from '../types';
+import type { ParcelPoint, RawPermitRow } from '../types';
 
 const PARCELS_ENDPOINT = '/api/parcels';
 
@@ -28,19 +28,12 @@ export interface Bbox {
 }
 
 /**
- * Fetch the active permits whose coordinates fall inside `bbox`.
- *
- * "Active" matches City Permits' product definition exactly:
- *   permit_status = 'Permit Issued'
- *   AND (expired_date IS NULL OR expired_date > today)
- *
- * The server enforces this filter during the daily sync, so the client
- * receives only currently-active rows.
- *
- * Bbox is `[minLng, minLat, maxLng, maxLat]` in decimal degrees. The server
- * rejects bboxes larger than 1° in either dimension (returns an empty payload).
+ * Fetch one map point per parcel inside `bbox`: position, address and active
+ * count, no permit rows. Bbox is `[minLng, minLat, maxLng, maxLat]` in
+ * decimal degrees; the server rejects boxes larger than 1° per side.
+ * Full permits for a parcel come from fetchPermitRowsForBbl.
  */
-export async function fetchPermitRowsInBbox(bbox: Bbox): Promise<RawPermitRow[]> {
+export async function fetchParcelPointsInBbox(bbox: Bbox): Promise<ParcelPoint[]> {
   const params = new URLSearchParams({
     bbox: `${bbox.minLng},${bbox.minLat},${bbox.maxLng},${bbox.maxLat}`,
   });
@@ -49,11 +42,11 @@ export async function fetchPermitRowsInBbox(bbox: Bbox): Promise<RawPermitRow[]>
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(
-      `Failed to fetch permits in bbox: ${response.status} ${response.statusText}`,
+      `Failed to fetch parcels in bbox: ${response.status} ${response.statusText}`,
     );
   }
 
-  return (await response.json()) as RawPermitRow[];
+  return (await response.json()) as ParcelPoint[];
 }
 
 /**

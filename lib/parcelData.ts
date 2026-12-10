@@ -17,7 +17,9 @@ import { sql } from './db.js';
 import type { RawPermitRow } from '../src/types/index.js';
 
 const DOB_NOW_URL = 'https://data.cityofnewyork.us/resource/rbx6-tga4.json';
-const DOB_TIMEOUT_MS = 4_000;
+/** DOB NOW lookups ran 2 to 4.4 s on Dec 9; 4 s timed out often enough to
+ *  turn unknown BBLs into 200s (the outage path). */
+const DOB_TIMEOUT_MS = 8_000;
 /** Cap on history rows pulled live per parcel; keeps the sheet and HTML lean. */
 const DOB_HISTORY_LIMIT = 100;
 

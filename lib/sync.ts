@@ -265,6 +265,16 @@ async function swapStagingIntoLive(expected: number): Promise<void> {
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
+  }
+
+  try {
+    // The swapped-in table starts with no planner statistics, which made
+    // Postgres misjudge viewport queries badly (33 s instead of 0.3 s on
+    // Dec 9). Gather them now instead of waiting for autovacuum. Failure
+    // here is not fatal: the data is already live.
+    await client.query('ANALYZE permits');
+  } catch (err) {
+    console.warn('[sync] ANALYZE permits failed:', err);
   } finally {
     client.release();
     await pool.end();

@@ -525,9 +525,24 @@ export default function App({ initialParcel = null }: AppProps = {}) {
   // ParcelDetailSheet's effect fires `parcel_detail_viewed` with the
   // appropriate entry_source on every open, so we don't fire any
   // analytics here directly.
+  // Map points carry no permits (summaryOnly), so the sheet opens once the
+  // full parcel has loaded; the map starts flying right away. A newer click
+  // supersedes an older one still loading.
+  const markerClickTokenRef = useRef(0);
   const handleMarkerClick = useCallback((parcel: Parcel) => {
-    setSelectedParcel(parcel);
-    setSheetSource('map');
+    const token = ++markerClickTokenRef.current;
+    const open = (full: Parcel) => {
+      if (markerClickTokenRef.current !== token) return;
+      setSelectedParcel(full);
+      setSheetSource('map');
+    };
+    if (parcel.summaryOnly) {
+      loadParcelByBbl(parcel.bbl).then((full) => {
+        if (full) open(full);
+      });
+    } else {
+      open(parcel);
+    }
 
     // Mobile-aware marker click flyTo
     const isMobile = window.innerWidth < 768;
@@ -539,7 +554,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
         : { top: 60, bottom: 60, left: 420, right: 60 },
       duration: 400,
     });
-  }, []);
+  }, [loadParcelByBbl]);
 
   // ---- Search result selected ----------------------------------------------
   // Two-track resolution: NYC GeoSearch reverse lookup is the authoritative
@@ -575,6 +590,11 @@ export default function App({ initialParcel = null }: AppProps = {}) {
           matched = await loadParcelByBbl(geoBbl);
         }
         if (!matched) matched = textMatch;
+      }
+
+      // A text match against loaded map points has no permits yet.
+      if (matched?.summaryOnly) {
+        matched = await loadParcelByBbl(matched.bbl);
       }
 
       if (matched) {
