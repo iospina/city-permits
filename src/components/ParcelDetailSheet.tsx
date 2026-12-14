@@ -14,7 +14,7 @@
 // alerts prompt (fake door for Watch an Address).
 // ---------------------------------------------------------------------------
 
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { Parcel } from '../types';
 import PermitCard from './PermitCard';
 import EmptyState from './EmptyState';
@@ -36,6 +36,9 @@ import {
  * share-flow / search / map / direct-deep-link audiences can be told
  * apart in PostHog.
  */
+/** Building Reports price page (fake door with a waitlist). */
+const REPORT_BASE_URL = 'https://nyc-building-reports.vercel.app/';
+
 export type ParcelSheetEntrySource = 'search' | 'map' | 'share_link' | 'direct';
 
 interface ParcelDetailSheetProps {
@@ -109,6 +112,30 @@ export default function ParcelDetailSheet({
       });
     }
   }, [parcel.parcelId, parcel.bbl, source]);
+
+  // ---- Full building report CTA (fake door for Building Reports) ----------
+  const reportUrl = `${REPORT_BASE_URL}?${new URLSearchParams({
+    src: 'citypermits',
+    bbl: parcel.bbl,
+  }).toString()}`;
+  const reportCtaProps = {
+    parcelId: parcel.parcelId,
+    bbl: parcel.bbl,
+    entry_source: source,
+    active_permits: parcel.activePermits.length,
+  };
+  // One impression per parcel view. The ref also keeps StrictMode's
+  // re-run effects from counting the same view twice.
+  const reportShownForRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (reportShownForRef.current === parcel.parcelId) return;
+    reportShownForRef.current = parcel.parcelId;
+    track(AnalyticsEvents.REPORT_CTA_SHOWN, reportCtaProps);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parcel.parcelId]);
+  const handleReportClick = () => {
+    track(AnalyticsEvents.REPORT_CTA_CLICKED, reportCtaProps);
+  };
 
   // ---- Close ---------------------------------------------------------------
   const handleClose = () => {
@@ -440,6 +467,24 @@ export default function ParcelDetailSheet({
                 )}
               </div>
             )}
+          </div>
+
+          {/* Full building report: below the permit list, outside any
+              collapsible section so it is always visible. Secondary pill
+              style; the permit list stays the main content. */}
+          <div className="cp-report-cta">
+            <a
+              className="cp-pill"
+              href={reportUrl}
+              target="_blank"
+              rel="noopener"
+              onClick={handleReportClick}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">
+                description
+              </span>
+              Full building report
+            </a>
           </div>
 
           {/* Section 2: Permit History — only render when there's actual

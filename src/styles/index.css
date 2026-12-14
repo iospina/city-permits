@@ -708,6 +708,17 @@ ul {
   padding: 0 20px 14px;
 }
 
+/* "Full building report" call to action, between the permit list and the
+   next section. Same horizontal inset and divider as .cp-section. */
+.cp-report-cta {
+  padding: 12px 20px;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+.cp-report-cta .cp-pill {
+  text-decoration: none;
+}
+
 .cp-section-animate {
   animation: expandFade 250ms cubic-bezier(0, 0, 0.2, 1);
 }
