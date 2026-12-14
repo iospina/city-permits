@@ -72,6 +72,7 @@ async function getBaseHtml(req: VercelRequest): Promise<string> {
 interface SsrModule {
   renderParcelApp: (parcel: Parcel) => string;
   groupRowsIntoParcels: (rows: RawPermitRow[]) => Parcel[];
+  bookmarkPatchScript: (parcelId: string) => string;
 }
 let cachedSsr: SsrModule | null | undefined;
 
@@ -330,7 +331,9 @@ async function renderParcel(req: VercelRequest, res: VercelResponse) {
         html = html.replace(
           /<div id="root"><\/div>/,
           () =>
-            `<div id="root">${appHtml}</div>\n    <script>window.__CP_SSR__=${inlineJson({ parcel })}</script>`,
+            // The bookmark script runs before first paint, so a saved
+            // parcel never shows "Save" first (see src/services/bookmarkSsr.ts).
+            `<div id="root">${appHtml}</div>\n    <script>${ssr.bookmarkPatchScript(parcel.parcelId)}</script>\n    <script>window.__CP_SSR__=${inlineJson({ parcel })}</script>`,
         );
       }
     } catch (err) {
