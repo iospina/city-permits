@@ -328,8 +328,8 @@ export default function ParcelDetailSheet({
             </button>
           </div>
 
-          {/* Action pills: Save, Share and Full building report, labelled so they
-              read on their own */}
+          {/* Actions: Save, Share and Full building report, a centered row of
+              icon buttons with labels underneath (see .cp-action-pills) */}
           <div className="cp-action-pills">
             <button
               className={`cp-pill${saved ? ' cp-pill--active' : ''}`}
@@ -357,8 +357,7 @@ export default function ParcelDetailSheet({
               Share
             </button>
             {/* Full building report: fake door for Building Reports. Same
-                secondary pill as Save and Share; on narrow screens the row
-                wraps and this drops to a second line. */}
+                secondary icon button as Save and Share. */}
             <a
               className="cp-pill"
               href={reportUrl}
