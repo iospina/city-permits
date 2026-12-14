@@ -157,8 +157,18 @@ export default function ParcelDetailSheet({
       ? `${parcel.displayAddress} — ${contextLine}`
       : parcel.displayAddress;
 
+    const hasNativeShare = typeof navigator.share === 'function';
+    // Every tap, recorded before the share sheet opens so a cancelled share
+    // still counts (story 11).
+    track(AnalyticsEvents.SHARE_CLICKED, {
+      parcelId: parcel.parcelId,
+      bbl: parcel.bbl,
+      entry_source: source,
+      method: hasNativeShare ? 'native' : 'clipboard',
+    });
+
     let outcome: 'native_share' | 'clipboard' | 'failed' = 'failed';
-    if (typeof navigator.share === 'function') {
+    if (hasNativeShare) {
       try {
         await navigator.share({
           title: shareTitle,
