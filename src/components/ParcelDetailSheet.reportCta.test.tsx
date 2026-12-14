@@ -145,6 +145,31 @@ describe('Full building report call to action', () => {
     expect(cta()!.textContent).not.toMatch(/\$|\d/);
   });
 
+  it('passes the address shown on the sheet (story 13)', () => {
+    render(<Harness initial={P} />);
+    const url = new URL(cta()!.href);
+    expect(url.searchParams.get('address')).toBeTruthy();
+    expect(document.querySelector('.cp-sheet-header')!.textContent).toContain(
+      url.searchParams.get('address')!.split(',')[0],
+    );
+  });
+
+  it('carries the opt-out to Building Reports only on own devices, at click time (story 13)', () => {
+    render(<Harness initial={P} />);
+    fireEvent.click(cta()!);
+    expect(new URL(cta()!.href).searchParams.get('internal')).toBeNull();
+    cleanup();
+
+    localStorage.setItem('ce_internal_opt_out', '1');
+    render(<Harness initial={P} />);
+    // The rendered link stays the same as the server-rendered one...
+    expect(new URL(cta()!.href).searchParams.get('internal')).toBeNull();
+    // ...and gains internal=1 when clicked.
+    fireEvent.click(cta()!);
+    expect(new URL(cta()!.href).searchParams.get('internal')).toBe('1');
+    localStorage.removeItem('ce_internal_opt_out');
+  });
+
   it('a click fires exactly one report_cta_clicked with bbl, entry path and active permits', () => {
     render(<StrictMode><Harness initial={P} source="search" /></StrictMode>);
     fireEvent.click(cta()!);

@@ -14,13 +14,14 @@
 // alerts prompt (fake door for Watch an Address).
 // ---------------------------------------------------------------------------
 
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type MouseEvent } from 'react';
 import type { Parcel } from '../types';
 import PermitCard from './PermitCard';
 import EmptyState from './EmptyState';
 import PermitHistorySection from './PermitHistorySection';
 import AboutParcelSection from './AboutParcelSection';
 import { track, AnalyticsEvents } from '../services/analytics';
+import { isInternalDevice } from '../services/internalOptOut';
 import { findVenueAliasByBbl } from '../services/venueAliases';
 import { formatStreetAddress, formatBorough } from '../utils/formatters';
 import {
@@ -38,6 +39,18 @@ import {
  */
 /** Building Reports price page (fake door with a waitlist). */
 const REPORT_BASE_URL = 'https://nyc-building-reports.vercel.app/';
+
+/**
+ * Building Reports is another site, so it can't see this device's opt-out.
+ * On our own devices, add internal=1 to the link at click time (not in the
+ * rendered href, which comes from the server and must match on hydration).
+ */
+function carryInternalOptOut(link: HTMLAnchorElement): void {
+  if (!isInternalDevice()) return;
+  const url = new URL(link.href);
+  url.searchParams.set('internal', '1');
+  link.href = url.toString();
+}
 
 export type ParcelSheetEntrySource = 'search' | 'map' | 'share_link' | 'direct';
 
@@ -114,9 +127,12 @@ export default function ParcelDetailSheet({
   }, [parcel.parcelId, parcel.bbl, source]);
 
   // ---- Full building report CTA (fake door for Building Reports) ----------
+  // The address is passed too, so Building Reports shows the same address as
+  // this sheet (story 13).
   const reportUrl = `${REPORT_BASE_URL}?${new URLSearchParams({
     src: 'citypermits',
     bbl: parcel.bbl,
+    address: formatStreetAddress(parcel.displayAddress),
   }).toString()}`;
   const reportCtaProps = {
     parcelId: parcel.parcelId,
@@ -133,8 +149,9 @@ export default function ParcelDetailSheet({
     track(AnalyticsEvents.REPORT_CTA_SHOWN, reportCtaProps);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parcel.parcelId]);
-  const handleReportClick = () => {
+  const handleReportClick = (e: MouseEvent<HTMLAnchorElement>) => {
     track(AnalyticsEvents.REPORT_CTA_CLICKED, reportCtaProps);
+    carryInternalOptOut(e.currentTarget);
   };
 
   // ---- Close ---------------------------------------------------------------
@@ -252,8 +269,9 @@ export default function ParcelDetailSheet({
     offer: 'watch',
   }).toString()}#pricing`;
 
-  const handleAlertsYes = () => {
+  const handleAlertsYes = (e: MouseEvent<HTMLAnchorElement>) => {
     track(AnalyticsEvents.WATCH_PROMPT_YES, { parcelId: parcel.parcelId, bbl: parcel.bbl });
+    carryInternalOptOut(e.currentTarget);
     markAlertsPromptDone();
     setShowAlertsPrompt(false);
   };
