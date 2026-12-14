@@ -459,12 +459,9 @@ ul {
   outline-offset: 2px;
 }
 
-.cp-pill--active {
-  color: #001d35;
-}
-
 .cp-pill--active .material-symbols-outlined {
   background: #c2e7ff;
+  color: #001d35;
 }
 
 .cp-pill--active:hover .material-symbols-outlined {
