@@ -38,6 +38,7 @@ import CityExplorerSwitcher from './components/CityExplorerSwitcher';
 import { lookupBblByLatLng } from './services/geosearch';
 import type { Bbox } from './services/dataService';
 import { setHydrating } from './services/hydration';
+import { useSavedParcels } from './hooks/useSavedParcels';
 
 /**
  * Debounce delay before turning a moveend into a bbox refetch. Long enough
@@ -425,26 +426,10 @@ export default function App({ initialParcel = null }: AppProps = {}) {
     });
   }, [mapInstance, selectedParcel, sheetSource]);
 
-  // ---- Saved parcel IDs state -----------------------------------------------
-  const [savedParcelIds, setSavedParcelIds] = useState<Set<string>>(() => {
-    try {
-      return new Set(
-        Object.keys(localStorage)
-          .filter(k => k.startsWith('cp_saved_') && localStorage.getItem(k) === 'true')
-          .map(k => k.replace('cp_saved_', ''))
-      );
-    } catch {
-      return new Set();
-    }
-  });
-
-  const handleBookmarkToggle = useCallback((parcelId: string, saved: boolean) => {
-    setSavedParcelIds(prev => {
-      const next = new Set(prev);
-      if (saved) next.add(parcelId); else next.delete(parcelId);
-      return next;
-    });
-  }, []);
+  // ---- Saved list ----------------------------------------------------------
+  // Single source of truth for bookmarks; the sheet's Save control is derived
+  // from it by the open parcel's id (see useSavedParcels).
+  const { savedParcelIds, setSaved: handleBookmarkToggle } = useSavedParcels();
 
   // ---- User location state --------------------------------------------------
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
@@ -695,6 +680,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
         <ParcelDetailSheet
           parcel={selectedParcel}
           source={sheetSource}
+          saved={savedParcelIds.has(selectedParcel.parcelId)}
           onClose={handleCloseSheet}
           onBookmarkToggle={handleBookmarkToggle}
         />

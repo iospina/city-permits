@@ -5,8 +5,10 @@
 // that markup instead of replacing it.
 //
 // During that first client render, components must produce exactly what the
-// server produced. Anything read from browser-only state (localStorage) is
-// deferred to an effect while `isHydrating()` is true. App clears the flag
+// DOM holds. The one browser-only value in the sheet, the saved state, is
+// written into the DOM before first paint by src/services/bookmarkSsr.ts, so
+// the client can read it from the saved list right away. `isHydrating()`
+// stays available for anything else that must wait; App clears the flag
 // once the first commit is done.
 // ---------------------------------------------------------------------------
 

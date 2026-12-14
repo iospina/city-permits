@@ -14,14 +14,13 @@
 // alerts prompt (fake door for Watch an Address).
 // ---------------------------------------------------------------------------
 
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { Parcel } from '../types';
 import PermitCard from './PermitCard';
 import EmptyState from './EmptyState';
 import PermitHistorySection from './PermitHistorySection';
 import AboutParcelSection from './AboutParcelSection';
 import { track, AnalyticsEvents } from '../services/analytics';
-import { isHydrating } from '../services/hydration';
 import { findVenueAliasByBbl } from '../services/venueAliases';
 import { formatStreetAddress, formatBorough } from '../utils/formatters';
 import {
@@ -43,6 +42,12 @@ interface ParcelDetailSheetProps {
   parcel: Parcel;
   source: ParcelSheetEntrySource;
   onClose: () => void;
+  /**
+   * Whether this parcel is in the saved list. Derived by the parent from the
+   * list on every render; the sheet keeps no copy, so a parcel switch can't
+   * show the previous parcel's state.
+   */
+  saved: boolean;
   onBookmarkToggle?: (parcelId: string, saved: boolean) => void;
 }
 
@@ -73,29 +78,11 @@ export default function ParcelDetailSheet({
   parcel,
   source,
   onClose,
+  saved,
   onBookmarkToggle,
 }: ParcelDetailSheetProps) {
   // ---- Item 4: localStorage-backed bookmark (persists across opens) --------
   const [activeOpen, setActiveOpen] = useState(true);
-
-  // While hydrating server HTML the first render must match the server
-  // (which can't see localStorage), so the saved state is read in an effect
-  // right after. Every other open reads it up front, as before.
-  const readSaved = () => {
-    try {
-      return localStorage.getItem(`cp_saved_${parcel.parcelId}`) === 'true';
-    } catch {
-      return false;
-    }
-  };
-  const [bookmarked, setBookmarked] = useState<boolean>(() =>
-    isHydrating() ? false : readSaved(),
-  );
-  const deferredSavedReadRef = useRef(isHydrating());
-  useEffect(() => {
-    if (deferredSavedReadRef.current) setBookmarked(readSaved());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // ---- Analytics ---------------------------------------------------------
   // Two events fire on every parcel-detail render:
@@ -268,9 +255,11 @@ export default function ParcelDetailSheet({
     setInviteAfterIndex(null);
   };
 
-  // ---- Item 4: Bookmark toggle — writes to localStorage -------------------
+  // ---- Item 4: Bookmark toggle ---------------------------------------------
+  // Side effects run once per click, outside any state updater (StrictMode
+  // replays updaters, which double-fired the analytics event in dev).
   const handleBookmark = () => {
-    const willSave = !bookmarked;
+    const willSave = !saved;
     if (willSave && !alertsPromptDone()) {
       setShowAlertsPrompt(true);
       setInviteAfterIndex(null);
@@ -278,24 +267,11 @@ export default function ParcelDetailSheet({
       track(AnalyticsEvents.WATCH_PROMPT_SHOWN, { parcelId: parcel.parcelId, bbl: parcel.bbl });
     }
     if (!willSave) setShowAlertsPrompt(false);
-    setBookmarked((prev) => {
-      const next = !prev;
-      try {
-        if (next) {
-          localStorage.setItem(`cp_saved_${parcel.parcelId}`, 'true');
-        } else {
-          localStorage.removeItem(`cp_saved_${parcel.parcelId}`);
-        }
-      } catch {
-        // localStorage unavailable (private mode, storage full) — no-op
-      }
-      track(
-        next ? AnalyticsEvents.PARCEL_BOOKMARKED : AnalyticsEvents.PARCEL_BOOKMARK_REMOVED,
-        { parcelId: parcel.parcelId },
-      );
-      onBookmarkToggle?.(parcel.parcelId, next);
-      return next;
-    });
+    track(
+      willSave ? AnalyticsEvents.PARCEL_BOOKMARKED : AnalyticsEvents.PARCEL_BOOKMARK_REMOVED,
+      { parcelId: parcel.parcelId, bbl: parcel.bbl },
+    );
+    onBookmarkToggle?.(parcel.parcelId, willSave);
   };
 
   return (
@@ -328,22 +304,23 @@ export default function ParcelDetailSheet({
           {/* Action pills: Save and Share, labelled so they read on their own */}
           <div className="cp-action-pills">
             <button
-              className={`cp-pill${bookmarked ? ' cp-pill--active' : ''}`}
-              aria-pressed={bookmarked}
+              className={`cp-pill${saved ? ' cp-pill--active' : ''}`}
+              aria-pressed={saved}
+              data-cp-bookmark=""
               onClick={handleBookmark}
             >
               <span
                 className="material-symbols-outlined"
                 aria-hidden="true"
                 style={{
-                  fontVariationSettings: bookmarked
+                  fontVariationSettings: saved
                     ? "'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20"
                     : "'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20",
                 }}
               >
                 bookmark
               </span>
-              {bookmarked ? 'Saved' : 'Save'}
+              {saved ? 'Saved' : 'Save'}
             </button>
             <button className="cp-pill" onClick={handleShare}>
               <span className="material-symbols-outlined" aria-hidden="true">

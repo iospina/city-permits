@@ -14,6 +14,7 @@ import type { Parcel } from './types';
 // grouping the client uses. Imported from this bundle (not src/) because
 // src/ uses extensionless imports that Node ESM on Vercel can't resolve.
 export { groupRowsIntoParcels } from './services/parcelGrouping';
+export { bookmarkPatchScript } from './services/bookmarkSsr';
 
 export function renderParcelApp(parcel: Parcel): string {
   return renderToString(
