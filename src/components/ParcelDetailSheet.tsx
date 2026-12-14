@@ -328,7 +328,8 @@ export default function ParcelDetailSheet({
             </button>
           </div>
 
-          {/* Action pills: Save and Share, labelled so they read on their own */}
+          {/* Action pills: Save, Share and Full building report, labelled so they
+              read on their own */}
           <div className="cp-action-pills">
             <button
               className={`cp-pill${saved ? ' cp-pill--active' : ''}`}
@@ -355,6 +356,21 @@ export default function ParcelDetailSheet({
               </span>
               Share
             </button>
+            {/* Full building report: fake door for Building Reports. Same
+                secondary pill as Save and Share; on narrow screens the row
+                wraps and this drops to a second line. */}
+            <a
+              className="cp-pill"
+              href={reportUrl}
+              target="_blank"
+              rel="noopener"
+              onClick={handleReportClick}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">
+                description
+              </span>
+              Full building report
+            </a>
           </div>
 
           {/* One-time prompt right after saving: email alerts (fake door) */}
@@ -467,24 +483,6 @@ export default function ParcelDetailSheet({
                 )}
               </div>
             )}
-          </div>
-
-          {/* Full building report: below the permit list, outside any
-              collapsible section so it is always visible. Secondary pill
-              style; the permit list stays the main content. */}
-          <div className="cp-report-cta">
-            <a
-              className="cp-pill"
-              href={reportUrl}
-              target="_blank"
-              rel="noopener"
-              onClick={handleReportClick}
-            >
-              <span className="material-symbols-outlined" aria-hidden="true">
-                description
-              </span>
-              Full building report
-            </a>
           </div>
 
           {/* Section 2: Permit History — only render when there's actual

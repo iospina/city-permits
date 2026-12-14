@@ -411,10 +411,13 @@ ul {
 
 .cp-action-pills {
   display: flex;
+  flex-wrap: wrap; /* narrow screens: Full building report drops to a 2nd line */
   gap: 8px;
   margin-top: 12px;
-  overflow-x: auto;
-  scrollbar-width: none;
+}
+
+.cp-action-pills a.cp-pill {
+  text-decoration: none;
 }
 
 .cp-action-pills::-webkit-scrollbar {
@@ -706,17 +709,6 @@ ul {
 
 .cp-section-body {
   padding: 0 20px 14px;
-}
-
-/* "Full building report" call to action, between the permit list and the
-   next section. Same horizontal inset and divider as .cp-section. */
-.cp-report-cta {
-  padding: 12px 20px;
-  border-bottom: 1px solid #e0e0e0;
-}
-
-.cp-report-cta .cp-pill {
-  text-decoration: none;
 }
 
 .cp-section-animate {

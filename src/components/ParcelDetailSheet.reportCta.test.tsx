@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // ---------------------------------------------------------------------------
-// "Full building report" call to action on the parcel sheet (Dec 2026).
+// "Full building report" call to action on the parcel sheet (Dec 2026),
+// next to Save and Share.
 // Scenarios from the "Full building report entry point" user story. The
 // "own devices are excluded" scenario lives in services/analytics.test.ts,
 // because the opt-out works by never loading PostHog.
@@ -90,20 +91,25 @@ afterEach(() => {
 
 describe('Full building report call to action', () => {
   it.each(['map', 'search', 'share_link'] as const)(
-    'appears below the permit list when opened from %s',
+    'appears next to Save and Share, above the permit list, when opened from %s',
     (source) => {
       render(<StrictMode><Harness initial={P} source={source} /></StrictMode>);
       const link = cta();
       expect(link).toBeTruthy();
       expect(link!.textContent?.replace('description', '').trim()).toBe('Full building report');
 
-      // Below the permit list: after the last permit card in document order.
-      const permitSection = document.querySelector('.cp-sheet-content .cp-section')!;
-      expect(permitSection.textContent).toContain('General Construction');
+      // In the action row with Save and Share, in the fixed sheet header.
+      const row = document.querySelector('.cp-action-pills')!;
+      expect(row.contains(link!)).toBe(true);
+      expect(row.contains(document.querySelector('[data-cp-bookmark]'))).toBe(true);
+      expect(link!.className).toBe('cp-pill'); // secondary, same as Save/Share
+
+      // Not inside the scrolling content: visible as soon as the sheet opens.
+      const content = document.querySelector('.cp-sheet-content')!;
+      expect(content.contains(link!)).toBe(false);
       expect(
-        permitSection.compareDocumentPosition(link!) & Node.DOCUMENT_POSITION_FOLLOWING,
+        link!.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-      expect(permitSection.contains(link!)).toBe(false);
     },
   );
 
