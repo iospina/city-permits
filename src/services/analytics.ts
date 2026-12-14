@@ -113,6 +113,17 @@ export const AnalyticsEvents = {
   WATCH_PROMPT_DISMISSED: 'watch_prompt_dismissed',
 
   /**
+   * "Full building report" call to action on the parcel sheet, a fake door
+   * for Building Reports (nyc-building-reports.vercel.app, opened with
+   * ?src=citypermits&bbl=…). Shown fires once per parcel view; clicked once
+   * per click. Properties: parcelId, bbl, entry_source (same values as
+   * parcel_detail_viewed: 'map' | 'search' | 'share_link', the last being a
+   * direct /parcel/{bbl} link), active_permits (count on the parcel).
+   */
+  REPORT_CTA_SHOWN: 'report_cta_shown',
+  REPORT_CTA_CLICKED: 'report_cta_clicked',
+
+  /**
    * Research invite shown under a permit card after its first "Expand
    * Details", at most one ask per visit (the alerts prompt wins). "Tell me"
    * opens the Tally form 2jBP1j with ?src=citypermits&address=…
