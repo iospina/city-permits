@@ -89,6 +89,13 @@ export const AnalyticsEvents = {
    */
   SHARE_LINK_COPIED: 'share_link_copied',
   /**
+   * Fired on every tap of the Share button, before the share sheet or
+   * clipboard write, so cancelled shares still count (story 11).
+   * Properties: parcelId, bbl, entry_source, method ∈ 'native' | 'clipboard'.
+   * Compare with share_link_copied to see intent versus completed shares.
+   */
+  SHARE_CLICKED: 'share_clicked',
+  /**
    * Fired exactly once per cold-start session, the first time a parcel
    * detail renders. Properties: ms (since navigation start), entry_source,
    * parcelId, bbl. Gates the brief's sub-5-second Aha moment claim.
