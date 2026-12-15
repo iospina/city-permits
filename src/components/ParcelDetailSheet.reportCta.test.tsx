@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // ---------------------------------------------------------------------------
-// "Full building report" call to action on the parcel sheet (Dec 2026),
+// "Full report" call to action on the parcel sheet (Dec 2026),
 // next to Save and Share.
-// Scenarios from the "Full building report entry point" user story. The
+// Scenarios from the "Full report entry point" user story. The
 // "own devices are excluded" scenario lives in services/analytics.test.ts,
 // because the opt-out works by never loading PostHog.
 // ---------------------------------------------------------------------------
@@ -71,7 +71,7 @@ function Harness({ initial, source = 'map' }: { initial: Parcel; source?: Parcel
 }
 
 const cta = () =>
-  [...document.querySelectorAll('a')].find((a) => a.textContent?.includes('Full building report')) as
+  [...document.querySelectorAll('a')].find((a) => a.textContent?.includes('Full report')) as
     | HTMLAnchorElement
     | undefined;
 const events = (name: string) => vi.mocked(track).mock.calls.filter(([n]) => n === name);
@@ -89,14 +89,14 @@ afterEach(() => {
 
 // ---- Scenarios ----------------------------------------------------------------
 
-describe('Full building report call to action', () => {
+describe('Full report call to action', () => {
   it.each(['map', 'search', 'share_link'] as const)(
     'appears next to Save and Share, above the permit list, when opened from %s',
     (source) => {
       render(<StrictMode><Harness initial={P} source={source} /></StrictMode>);
       const link = cta();
       expect(link).toBeTruthy();
-      expect(link!.textContent?.replace('description', '').trim()).toBe('Full building report');
+      expect(link!.textContent?.replace('description', '').trim()).toBe('Full report');
 
       // In the action row with Save and Share, in the fixed sheet header.
       const row = document.querySelector('.cp-action-pills')!;
@@ -115,7 +115,7 @@ describe('Full building report call to action', () => {
 
   it('is in the server-rendered HTML of a /parcel/{bbl} page', () => {
     const html = renderToString(<Harness initial={P} source="share_link" />);
-    expect(html).toContain('Full building report');
+    expect(html).toContain('Full report');
   });
 
   it('is visible without expanding any section, even with the permit list collapsed', () => {
@@ -149,7 +149,7 @@ describe('Full building report call to action', () => {
     render(<Harness initial={P} />);
     const url = new URL(cta()!.href);
     expect(url.searchParams.get('address')).toBeTruthy();
-    expect(document.querySelector('.cp-sheet-header')!.textContent).toContain(
+    expect(document.querySelector('.cp-sheet-address')!.textContent).toContain(
       url.searchParams.get('address')!.split(',')[0],
     );
   });

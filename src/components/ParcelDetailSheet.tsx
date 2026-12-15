@@ -126,7 +126,7 @@ export default function ParcelDetailSheet({
     }
   }, [parcel.parcelId, parcel.bbl, source]);
 
-  // ---- Full building report CTA (fake door for Building Reports) ----------
+  // ---- Full report CTA (fake door for Building Reports) ----------
   // The address is passed too, so Building Reports shows the same address as
   // this sheet (story 13).
   const reportUrl = `${REPORT_BASE_URL}?${new URLSearchParams({
@@ -329,22 +329,30 @@ export default function ParcelDetailSheet({
     onBookmarkToggle?.(parcel.parcelId, willSave);
   };
 
+  // ---- Scroll: frosted title bar once content is beneath it (story 15) ----
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  const handleSheetScroll = () => {
+    const top = sheetRef.current?.scrollTop ?? 0;
+    setScrolled(top > 0);
+  };
+  // A new parcel starts at the top.
+  useEffect(() => {
+    if (sheetRef.current) sheetRef.current.scrollTop = 0;
+    setScrolled(false);
+  }, [parcel.parcelId]);
+
   return (
     <div className="cp-sheet-overlay">
-      <div className="cp-sheet">
-        {/* ---- Header ---- */}
-        <div className="cp-sheet-header">
-          {/* Title row: address on the left, close aligned to the first line
-              (Google Maps pattern). Long addresses wrap under themselves. */}
+      {/* The sheet itself scrolls (story 15). The title bar sticks to the
+          top; the address context, actions and everything below scroll under
+          it, and the bar turns to frosted glass once anything is beneath. */}
+      <div className="cp-sheet" ref={sheetRef} onScroll={handleSheetScroll}>
+        {/* ---- Title bar: address and close, always visible ---- */}
+        <div className={`cp-sheet-bar${scrolled ? ' cp-sheet-bar--scrolled' : ''}`}>
           <div className="cp-sheet-title-row">
             <div className="cp-sheet-title-text">
               <h2 className="cp-sheet-address">{primaryHeader}</h2>
-              {secondaryAddress && (
-                <p className="cp-sheet-context">{secondaryAddress}</p>
-              )}
-              {contextLine && (
-                <p className="cp-sheet-context">{contextLine}</p>
-              )}
             </div>
             <button
               className="cp-icon-btn cp-icon-btn--filled"
@@ -355,9 +363,20 @@ export default function ParcelDetailSheet({
               <span className="material-symbols-outlined">close</span>
             </button>
           </div>
+        </div>
 
-          {/* Actions: Save, Share and Full building report, a centered row of
-              icon buttons with labels underneath (see .cp-action-pills) */}
+        {/* ---- Header: second address line, actions, alerts prompt ---- */}
+        <div className="cp-sheet-header">
+          {secondaryAddress && (
+            <p className="cp-sheet-context">{secondaryAddress}</p>
+          )}
+          {contextLine && (
+            <p className="cp-sheet-context">{contextLine}</p>
+          )}
+
+          {/* Actions: Save, Share and Full report, equal-width
+              tiles with the icon above the label (iOS Maps pattern, story 15;
+              see .cp-action-pills) */}
           <div className="cp-action-pills">
             <button
               className={`cp-pill${saved ? ' cp-pill--active' : ''}`}
@@ -384,7 +403,7 @@ export default function ParcelDetailSheet({
               </span>
               Share
             </button>
-            {/* Full building report: fake door for Building Reports. Same
+            {/* Full report: fake door for Building Reports. Same
                 secondary icon button as Save and Share. */}
             <a
               className="cp-pill"
@@ -396,7 +415,7 @@ export default function ParcelDetailSheet({
               <span className="material-symbols-outlined" aria-hidden="true">
                 description
               </span>
-              Full building report
+              Full report
             </a>
           </div>
 
