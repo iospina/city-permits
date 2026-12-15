@@ -29,10 +29,9 @@ const badge = () => document.querySelector('.cp-permit-badge');
 afterEach(cleanup);
 
 describe('Permit card tags (story 14)', () => {
-  it('active permits keep the Active tag', () => {
+  it('active permits carry no tag (story 20)', () => {
     render(<PermitCard permit={{ ...base, isActive: true }} />);
-    expect(badge()!.textContent).toBe('Active');
-    expect(badge()!.className).toBe('cp-permit-badge');
+    expect(badge()).toBeNull();
   });
 
   it('an expired Permit Issued permit says Expired', () => {

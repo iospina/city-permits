@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // PermitHistorySection.tsx
 // Collapsible section showing historical (inactive) permits.
-// Historical cards are summary-only — no Expand Details (adjustment #2).
+// Historical cards expand with the same chevron as active ones (story 20).
 // ---------------------------------------------------------------------------
 
 import { useState } from 'react';
@@ -52,7 +52,7 @@ export default function PermitHistorySection({
               <PermitCard
                 key={`${p.trackingNumber}-${i}`}
                 permit={p}
-                expandable={false}
+                expandable
               />
             ))
           )}

@@ -803,9 +803,59 @@ ul {
 
 .cp-permit-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 8px;
   margin-bottom: 10px;
+}
+
+/* Title and tag in one text flow (story 20). */
+.cp-permit-title {
+  flex: 1;
+  min-width: 0;
+  line-height: 24px;
+}
+
+.cp-permit-title .cp-permit-badge {
+  display: inline-block;
+  line-height: 18px;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+/* Chevron: 44px target, pulled into the card's padding so the title row
+   keeps its height and the chevron sits at the same place on every card. */
+.cp-permit-chevron {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px -14px -10px 0;
+  border-radius: 50%;
+  color: #5f6368;
+  transition: background 120ms;
+}
+
+.cp-permit-chevron:hover {
+  background: rgba(60, 64, 67, 0.08);
+}
+
+.cp-permit-chevron:focus-visible {
+  outline: 2px solid #1a73e8;
+  outline-offset: -4px;
+}
+
+.cp-permit-chevron .material-symbols-outlined {
+  font-size: 24px;
+  transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-permit-chevron .material-symbols-outlined {
+    transition: none;
+  }
 }
 
 .cp-permit-category {
@@ -871,49 +921,6 @@ ul {
   padding-top: 8px;
   border-top: 1px solid #e0e0e0;
   animation: expandFade 250ms cubic-bezier(0, 0, 0.2, 1);
-}
-
-/* ---- Expand / Collapse Details toggle ------------------------------------ */
-
-.cp-permit-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  width: 100%;
-  margin-top: 10px;
-  padding: 6px 8px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  color: #1a73e8;
-  text-decoration: none;
-  transition: background 120ms, color 120ms;
-}
-
-.cp-permit-toggle:hover {
-  background: #e8f0fe;
-}
-
-.cp-permit-toggle:active {
-  background: #d2e3fc;
-}
-
-.cp-permit-toggle:focus-visible {
-  box-shadow: 0 0 0 2px #1a73e8;
-}
-
-.cp-permit-toggle-label {
-  display: inline-block;
-  text-decoration: none;
-}
-
-.cp-permit-toggle-chevron {
-  font-size: 20px;
-  transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1);
-  text-decoration: none !important;
-  display: inline-flex;
-  line-height: 1;
 }
 
 /* ---- Work-permit suffix glossary tooltip ----------------------------------

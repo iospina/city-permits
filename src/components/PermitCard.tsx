@@ -1,8 +1,9 @@
 // ---------------------------------------------------------------------------
 // PermitCard.tsx
-// Displays a single permit.  Active permits include an "Expand Details"
-// toggle to show additional metadata.  Historical permits are summary-only
-// (adjustment #2).
+// Displays a single permit. A chevron at the right of the title row opens
+// the extra metadata, on active and historical cards alike (story 20).
+// Active cards carry no status tag (their section already says they are
+// active); historical cards show Expired, or the DOB status, after the title.
 // ---------------------------------------------------------------------------
 
 import { useState } from 'react';
@@ -85,6 +86,7 @@ function formatCurrency(amount: number): string {
 
 export default function PermitCard({ permit, expandable = false, onExpand }: PermitCardProps) {
   const [expanded, setExpanded] = useState(false);
+  const title = permit.workType || permit.workPermitText || 'Permit';
 
   const toggleExpand = () => {
     const next = !expanded;
@@ -102,18 +104,34 @@ export default function PermitCard({ permit, expandable = false, onExpand }: Per
       {/* Summary — always visible */}
       <div className="cp-permit-summary">
         <div className="cp-permit-header">
-          <span className="cp-permit-category">
-            {permit.workType || permit.workPermitText || 'Permit'}
+          {/* Title and tag flow together, so a long title wraps with its tag. */}
+          <span className="cp-permit-title">
+            <span className="cp-permit-category">{title}</span>
+            {!permit.isActive && (
+              // Permit History: say why it isn't active (stories 14, 20).
+              <span className="cp-permit-badge cp-permit-badge--inactive">
+                {permit.permitStatus === 'Permit Issued' || !permit.permitStatus
+                  ? 'Expired'
+                  : permit.permitStatus}
+              </span>
+            )}
           </span>
-          {permit.isActive ? (
-            <span className="cp-permit-badge">Active</span>
-          ) : (
-            // Permit History: say why it isn't active (story 14).
-            <span className="cp-permit-badge cp-permit-badge--inactive">
-              {permit.permitStatus === 'Permit Issued' || !permit.permitStatus
-                ? 'Expired'
-                : permit.permitStatus}
-            </span>
+          {expandable && (
+            <button
+              type="button"
+              className="cp-permit-chevron"
+              onClick={toggleExpand}
+              aria-expanded={expanded}
+              aria-label={`${expanded ? 'Hide' : 'Show'} details for ${title} permit`}
+            >
+              <span
+                className="material-symbols-outlined"
+                aria-hidden="true"
+                style={{ transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)' }}
+              >
+                expand_more
+              </span>
+            </button>
           )}
         </div>
 
@@ -147,7 +165,7 @@ export default function PermitCard({ permit, expandable = false, onExpand }: Per
         })()}
       </div>
 
-      {/* Expanded metadata — only for active permits */}
+      {/* Expanded metadata */}
       {expandable && expanded && (() => {
         // Legibility sprint (May 2026): when the work_permit trailing
         // suffix is one we have a plain-English label for, show an info
@@ -194,27 +212,6 @@ export default function PermitCard({ permit, expandable = false, onExpand }: Per
         );
       })()}
 
-      {/* Expand / Collapse toggle — active permits only */}
-      {expandable && (
-        <button
-          className="cp-permit-toggle"
-          onClick={toggleExpand}
-          aria-expanded={expanded}
-        >
-          <span className="cp-permit-toggle-label">
-            {expanded ? 'Collapse Details' : 'Expand Details'}
-          </span>
-          <span
-            className="material-symbols-outlined cp-permit-toggle-chevron"
-            aria-hidden="true"
-            style={{
-              transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)',
-            }}
-          >
-            expand_more
-          </span>
-        </button>
-      )}
     </div>
   );
 }
