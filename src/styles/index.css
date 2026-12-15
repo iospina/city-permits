@@ -777,6 +777,11 @@ ul {
   margin-left: 8px;
 }
 
+.cp-permit-badge--inactive {
+  color: #5f6368;
+  background: #f1f3f4;
+}
+
 .cp-permit-field {
   display: flex;
   justify-content: space-between;

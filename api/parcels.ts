@@ -34,6 +34,7 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { sql } from '../lib/db.js';
+import { nycToday } from '../lib/nycDate.js';
 
 interface Bbox {
   minLng: number;
@@ -76,7 +77,7 @@ export default async function handler(
 
   // Same "active" definition as the client (isPermitActive) and the sitemap,
   // at day granularity. Dates are ISO text, so a lexical compare is exact.
-  const today = new Date().toISOString().slice(0, 10);
+  const today = nycToday(); // New York's date, not UTC's (story 14)
 
   try {
     const rows = await sql`
@@ -89,7 +90,7 @@ export default async function handler(
           longitude::double precision     AS lng,
           (permit_status = 'Permit Issued'
             AND (expired_date IS NULL OR expired_date = ''
-                 OR LEFT(expired_date, 10) > ${today})) AS active
+                 OR LEFT(expired_date, 10) >= ${today})) AS active
         FROM permits
         WHERE bbl IS NOT NULL AND bbl <> ''
           AND latitude  ~ '^-?[0-9]+(\.[0-9]+)?$'
