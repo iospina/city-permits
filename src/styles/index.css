@@ -343,7 +343,11 @@ ul {
   top: 0;
   z-index: 2;
   flex-shrink: 0;
-  padding: 16px 20px 8px;
+  /* Right padding leaves room for the close button. The bottom padding lets
+     the frosted area cover the close button when scrolled; .cp-sheet-header
+     pulls back up by the same amount so the second address line sits right
+     under the address, as before story 15. */
+  padding: 16px 72px 12px 20px;
   background: transparent;
   border-bottom: 1px solid transparent;
   transition: background-color 200ms, border-color 200ms;
@@ -380,6 +384,7 @@ ul {
 /* ---- Sheet header -------------------------------------------------------- */
 
 .cp-sheet-header {
+  margin-top: -12px;
   padding: 0 20px 12px;
   border-bottom: 1px solid #e0e0e0;
   flex-shrink: 0;
@@ -432,7 +437,15 @@ ul {
 .cp-sheet-title-text {
   flex: 1;
   min-width: 0;
-  padding-top: 6px;
+  padding-top: 4px;
+}
+
+/* Close: pinned to the bar's top right, so the address and the second
+   line stack tightly no matter how tall the button is. */
+.cp-sheet-bar .cp-icon-btn--filled {
+  position: absolute;
+  top: 16px;
+  right: 20px;
 }
 
 .cp-icon-btn--filled {
@@ -495,10 +508,6 @@ ul {
 
 .cp-pill--active {
   background: #c2e7ff;
-}
-
-.cp-pill--active .material-symbols-outlined {
-  color: #001d35;
 }
 
 .cp-pill--active:hover {
