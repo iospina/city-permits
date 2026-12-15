@@ -79,7 +79,7 @@ describe('Parcel sheet title bar (story 15)', () => {
     expect(pills.map((p) => p.textContent!.replace(/bookmark|share|description/, '').trim())).toEqual([
       'Save',
       'Share',
-      'Full building report',
+      'Full report',
     ]);
     expect(pills[0].hasAttribute('data-cp-bookmark')).toBe(true);
   });

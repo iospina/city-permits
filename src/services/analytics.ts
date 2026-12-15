@@ -113,7 +113,7 @@ export const AnalyticsEvents = {
   WATCH_PROMPT_DISMISSED: 'watch_prompt_dismissed',
 
   /**
-   * "Full building report" call to action on the parcel sheet, a fake door
+   * "Full report" call to action on the parcel sheet, a fake door
    * for Building Reports (nyc-building-reports.vercel.app, opened with
    * ?src=citypermits&bbl=…). Shown fires once per parcel view; clicked once
    * per click. Properties: parcelId, bbl, entry_source (same values as

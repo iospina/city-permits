@@ -447,11 +447,10 @@ ul {
   background: #e8eaed;
 }
 
-/* Parcel sheet actions (Save, Share, Full building report): equal-width
+/* Parcel sheet actions (Save, Share, Full report): equal-width
    rounded-rectangle tiles spanning the sheet, icon above label, both inside
    the tile's fill (iOS Maps place-sheet pattern, story 15). City Permits'
-   colors and Material Symbols. The row's tiles share one height, so a label
-   that wraps to two lines doesn't make its tile taller than the others.
+   colors and Material Symbols. Labels stay on one line.
    Same markup as before; src/services/bookmarkSsr.ts relies on the
    cp-pill / cp-pill--active classes. */
 .cp-action-pills {
@@ -475,6 +474,7 @@ ul {
   font: 500 13px/1.2 'Roboto', system-ui, sans-serif;
   text-align: center;
   text-decoration: none;
+  white-space: nowrap; /* labels are one line (story 15) */
   transition: background 120ms;
 }
 

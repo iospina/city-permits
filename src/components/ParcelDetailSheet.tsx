@@ -126,7 +126,7 @@ export default function ParcelDetailSheet({
     }
   }, [parcel.parcelId, parcel.bbl, source]);
 
-  // ---- Full building report CTA (fake door for Building Reports) ----------
+  // ---- Full report CTA (fake door for Building Reports) ----------
   // The address is passed too, so Building Reports shows the same address as
   // this sheet (story 13).
   const reportUrl = `${REPORT_BASE_URL}?${new URLSearchParams({
@@ -374,7 +374,7 @@ export default function ParcelDetailSheet({
             <p className="cp-sheet-context">{contextLine}</p>
           )}
 
-          {/* Actions: Save, Share and Full building report, equal-width
+          {/* Actions: Save, Share and Full report, equal-width
               tiles with the icon above the label (iOS Maps pattern, story 15;
               see .cp-action-pills) */}
           <div className="cp-action-pills">
@@ -403,7 +403,7 @@ export default function ParcelDetailSheet({
               </span>
               Share
             </button>
-            {/* Full building report: fake door for Building Reports. Same
+            {/* Full report: fake door for Building Reports. Same
                 secondary icon button as Save and Share. */}
             <a
               className="cp-pill"
@@ -415,7 +415,7 @@ export default function ParcelDetailSheet({
               <span className="material-symbols-outlined" aria-hidden="true">
                 description
               </span>
-              Full building report
+              Full report
             </a>
           </div>
 
