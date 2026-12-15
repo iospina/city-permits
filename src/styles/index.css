@@ -327,7 +327,45 @@ ul {
   max-height: 65vh;
   display: flex;
   flex-direction: column;
+  /* The whole sheet scrolls; the title bar is sticky (story 15). */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Keyboard focus never lands under the title bar. */
+  scroll-padding-top: 72px;
   animation: slideUp 300ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+/* ---- Sticky title bar (story 15) -----------------------------------------
+   Plain frosted glass once content passes beneath: a translucent fill and
+   a backdrop blur. Not Liquid Glass (no refraction or highlights). */
+.cp-sheet-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex-shrink: 0;
+  padding: 16px 20px 8px;
+  background: transparent;
+  border-bottom: 1px solid transparent;
+  transition: background-color 200ms, border-color 200ms;
+}
+
+.cp-sheet-bar--scrolled {
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .cp-sheet-bar--scrolled {
+    background: rgba(255, 255, 255, 0.95);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-sheet-bar {
+    transition: none;
+  }
 }
 
 @keyframes slideUp {
@@ -342,7 +380,7 @@ ul {
 /* ---- Sheet header -------------------------------------------------------- */
 
 .cp-sheet-header {
-  padding: 16px 20px 12px;
+  padding: 0 20px 12px;
   border-bottom: 1px solid #e0e0e0;
   flex-shrink: 0;
 }
@@ -394,7 +432,7 @@ ul {
 .cp-sheet-title-text {
   flex: 1;
   min-width: 0;
-  padding-top: 4px;
+  padding-top: 6px;
 }
 
 .cp-icon-btn--filled {
@@ -409,46 +447,42 @@ ul {
   background: #e8eaed;
 }
 
-/* Parcel sheet actions (Save, Share, Full building report): a centered row
-   of circular icon buttons with the label underneath, on every screen size
-   (Google Maps place-sheet pattern). Long labels wrap under their icon.
-   Same markup as the old pills; src/services/bookmarkSsr.ts relies on the
+/* Parcel sheet actions (Save, Share, Full building report): equal-width
+   rounded-rectangle tiles spanning the sheet, icon above label, both inside
+   the tile's fill (iOS Maps place-sheet pattern, story 15). City Permits'
+   colors and Material Symbols. The row's tiles share one height, so a label
+   that wraps to two lines doesn't make its tile taller than the others.
+   Same markup as before; src/services/bookmarkSsr.ts relies on the
    cp-pill / cp-pill--active classes. */
 .cp-action-pills {
-  display: flex;
-  justify-content: center;
-  gap: 24px;
-  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
 }
 
 .cp-pill {
-  display: inline-flex;
+  display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  flex: 0 1 88px;
-  min-width: 64px;
-  padding: 4px 2px;
-  border-radius: 12px;
+  justify-content: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 8px 6px;
+  border-radius: 14px;
+  background: #e8f0fe;
   color: #0b57d0;
-  font: 500 13px/1.25 'Roboto', system-ui, sans-serif;
+  font: 500 13px/1.2 'Roboto', system-ui, sans-serif;
   text-align: center;
   text-decoration: none;
-}
-
-.cp-pill .material-symbols-outlined {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: #e8f0fe;
-  font-size: 20px;
   transition: background 120ms;
 }
 
-.cp-pill:hover .material-symbols-outlined {
+.cp-pill .material-symbols-outlined {
+  font-size: 22px;
+}
+
+.cp-pill:hover {
   background: #d3e3fd;
 }
 
@@ -459,12 +493,15 @@ ul {
   outline-offset: 2px;
 }
 
-.cp-pill--active .material-symbols-outlined {
+.cp-pill--active {
   background: #c2e7ff;
+}
+
+.cp-pill--active .material-symbols-outlined {
   color: #001d35;
 }
 
-.cp-pill--active:hover .material-symbols-outlined {
+.cp-pill--active:hover {
   background: #a8dbff;
 }
 
@@ -542,8 +579,7 @@ ul {
 /* ---- Sheet scrollable content -------------------------------------------- */
 
 .cp-sheet-content {
-  overflow-y: auto;
-  flex: 1;
+  flex: 1 0 auto;
   padding-bottom: 16px;
 }
 

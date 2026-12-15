@@ -149,7 +149,7 @@ describe('Full building report call to action', () => {
     render(<Harness initial={P} />);
     const url = new URL(cta()!.href);
     expect(url.searchParams.get('address')).toBeTruthy();
-    expect(document.querySelector('.cp-sheet-header')!.textContent).toContain(
+    expect(document.querySelector('.cp-sheet-address')!.textContent).toContain(
       url.searchParams.get('address')!.split(',')[0],
     );
   });
