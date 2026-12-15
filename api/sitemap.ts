@@ -10,6 +10,7 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { sql } from '../lib/db.js';
+import { nycToday } from '../lib/nycDate.js';
 import { getSiteUrl } from '../lib/site.js';
 
 const MAX_URLS_PER_SITEMAP = 50_000;
@@ -23,7 +24,7 @@ async function activeParcels(): Promise<SitemapRow[]> {
   // Same "active" definition as lib/sync.ts, re-checked at read time so a
   // permit that expired since the last sync drops out. Dates are stored as
   // ISO text, so a lexical compare against today's date is exact.
-  const today = new Date().toISOString().slice(0, 10);
+  const today = nycToday(); // New York's date, not UTC's (story 14)
   const rows = await sql`
     SELECT
       bbl,
@@ -31,7 +32,7 @@ async function activeParcels(): Promise<SitemapRow[]> {
     FROM permits
     WHERE bbl ~ '^[1-5][0-9]{9}$'
       AND permit_status = 'Permit Issued'
-      AND (expired_date IS NULL OR expired_date = '' OR LEFT(expired_date, 10) > ${today})
+      AND (expired_date IS NULL OR expired_date = '' OR LEFT(expired_date, 10) >= ${today})
     GROUP BY bbl
     ORDER BY bbl
   `;

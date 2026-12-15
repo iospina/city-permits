@@ -105,7 +105,16 @@ export default function PermitCard({ permit, expandable = false, onExpand }: Per
           <span className="cp-permit-category">
             {permit.workType || permit.workPermitText || 'Permit'}
           </span>
-          {permit.isActive && <span className="cp-permit-badge">Active</span>}
+          {permit.isActive ? (
+            <span className="cp-permit-badge">Active</span>
+          ) : (
+            // Permit History: say why it isn't active (story 14).
+            <span className="cp-permit-badge cp-permit-badge--inactive">
+              {permit.permitStatus === 'Permit Issued' || !permit.permitStatus
+                ? 'Expired'
+                : permit.permitStatus}
+            </span>
+          )}
         </div>
 
         <div className="cp-permit-field">
