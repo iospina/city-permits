@@ -343,11 +343,11 @@ ul {
   top: 0;
   z-index: 2;
   flex-shrink: 0;
-  /* Right padding leaves room for the close button. The bottom padding lets
-     the frosted area cover the close button when scrolled; .cp-sheet-header
-     pulls back up (12px, plus 1px so the gap matches the live site exactly) so the second address line sits right
-     under the address, as before story 15. */
-  padding: 16px 72px 12px 20px;
+  /* Right padding leaves room for the close button. Bottom padding (24px)
+     gives the close button the same 16px below it as above it when the bar
+     is frosted (story 16); .cp-sheet-header pulls back up by 25px (24px plus
+     1px of line box) so the second address line sits 2px under the address. */
+  padding: 16px 72px 24px 20px;
   background: transparent;
   border-bottom: 1px solid transparent;
   transition: background-color 200ms, border-color 200ms;
@@ -384,7 +384,7 @@ ul {
 /* ---- Sheet header -------------------------------------------------------- */
 
 .cp-sheet-header {
-  margin-top: -13px;
+  margin-top: -25px;
   padding: 0 20px 12px;
   border-bottom: 1px solid #e0e0e0;
   flex-shrink: 0;
@@ -437,7 +437,8 @@ ul {
 .cp-sheet-title-text {
   flex: 1;
   min-width: 0;
-  padding-top: 4px;
+  /* Centers the first address line (24px) on the 40px close button. */
+  padding-top: 8px;
 }
 
 /* Close: pinned to the bar's top right, so the address and the second
@@ -583,6 +584,8 @@ ul {
   font-size: 13px;
   color: #5f6368;
   margin-top: 2px;
+  /* Wraps before the close button, keeping the address's 12px gap (story 16). */
+  padding-right: 52px;
 }
 
 /* ---- Sheet scrollable content -------------------------------------------- */
