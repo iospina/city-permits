@@ -345,7 +345,7 @@ ul {
   flex-shrink: 0;
   /* Right padding leaves room for the close button. The bottom padding lets
      the frosted area cover the close button when scrolled; .cp-sheet-header
-     pulls back up by the same amount so the second address line sits right
+     pulls back up (12px, plus 1px so the gap matches the live site exactly) so the second address line sits right
      under the address, as before story 15. */
   padding: 16px 72px 12px 20px;
   background: transparent;
@@ -384,7 +384,7 @@ ul {
 /* ---- Sheet header -------------------------------------------------------- */
 
 .cp-sheet-header {
-  margin-top: -12px;
+  margin-top: -13px;
   padding: 0 20px 12px;
   border-bottom: 1px solid #e0e0e0;
   flex-shrink: 0;
