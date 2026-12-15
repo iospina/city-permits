@@ -113,6 +113,8 @@ export default function ParcelDetailSheet({
       parcelId: parcel.parcelId,
       bbl: parcel.bbl,
       entry_source: source,
+      // Story 17: tells parcels with active permits from history-only ones.
+      parcel_state: parcel.activePermits.length > 0 ? 'active' : 'expired_only',
     });
 
     if (!timeToParcelDetailFired && isColdStartSession()) {
@@ -531,16 +533,17 @@ export default function ParcelDetailSheet({
             )}
           </div>
 
-          {/* Section 2: Permit History — only render when there's actual
-              history. Our /api/parcels endpoint returns only currently-
-              active permits today, so permitHistory is always empty and
-              this section was just rendering "No permit history available"
-              forever. Kept the component import in case we ever broaden
-              the data layer to include expired permits. */}
+          {/* Section 2: Permit History, only when there is history: parcels
+              whose permits all expired (live DOB NOW lookup, story 17), or
+              active parcels with a permit past its expiry day (story 14). */}
           {parcel.permitHistory.length > 0 && (
             <PermitHistorySection
+              key={parcel.parcelId}
               permits={parcel.permitHistory}
               parcelId={parcel.parcelId}
+              // History is the whole story when nothing is active, so it
+              // opens by default there (and is in the server HTML).
+              defaultExpanded={parcel.activePermits.length === 0}
             />
           )}
 

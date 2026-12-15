@@ -12,13 +12,16 @@ import { track, AnalyticsEvents } from '../services/analytics';
 interface PermitHistorySectionProps {
   permits: Permit[];
   parcelId: string;
+  /** Open on first render (parcels with no active permits, story 17). */
+  defaultExpanded?: boolean;
 }
 
 export default function PermitHistorySection({
   permits,
   parcelId,
+  defaultExpanded = false,
 }: PermitHistorySectionProps) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
 
   const toggle = () => {
     const next = !expanded;
