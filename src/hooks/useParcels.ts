@@ -53,7 +53,20 @@ interface UseParcelsResult {
    * so the parcel becomes part of the regular `parcels` list immediately.
    */
   loadParcelByBbl: (bbl: string) => Promise<Parcel | null>;
+  /** Like loadParcelByBbl, but tells an unknown BBL from a failed lookup. */
+  resolveParcelByBbl: (bbl: string) => Promise<ParcelResolution>;
 }
+
+/**
+ * ok     - the parcel, active or expired-only.
+ * none   - the BBL has no permits at all.
+ * error  - the lookup failed (network, or the server's DOB NOW lookup);
+ *          the parcel may well exist, so callers keep its URL (story 17).
+ */
+export type ParcelResolution =
+  | { status: 'ok'; parcel: Parcel }
+  | { status: 'none' }
+  | { status: 'error' };
 
 /**
  * Clamp `bbox` to NYC's extent. Returns null if the bbox is degenerate or
@@ -142,32 +155,38 @@ export function useParcels(bbox: Bbox | null): UseParcelsResult {
   // Stable across renders — reads the live cache via parcelsByBblRef so
   // callers (App.tsx effect dep arrays, popstate handler) don't need to
   // re-bind on every map pan.
-  const loadParcelByBbl = useCallback(
-    async (bbl: string): Promise<Parcel | null> => {
+  const resolveParcelByBbl = useCallback(
+    async (bbl: string): Promise<ParcelResolution> => {
       const cached = parcelsByBblRef.current.get(bbl);
-      if (cached && !cached.summaryOnly) return cached;
+      if (cached && !cached.summaryOnly) return { status: 'ok', parcel: cached };
 
       try {
         const rows = await fetchPermitRowsForBbl(bbl);
-        if (rows.length === 0) return null;
-        const grouped = groupRowsIntoParcels(rows);
-        const parcel = grouped[0] ?? null;
-        if (parcel) {
-          setParcelsByBbl((prev) => {
-            const next = new Map(prev);
-            next.set(parcel.bbl, parcel);
-            return next;
-          });
-        }
-        return parcel;
+        if (rows.length === 0) return { status: 'none' };
+        const parcel = groupRowsIntoParcels(rows)[0];
+        if (!parcel) return { status: 'none' };
+        setParcelsByBbl((prev) => {
+          const next = new Map(prev);
+          next.set(parcel.bbl, parcel);
+          return next;
+        });
+        return { status: 'ok', parcel };
       } catch (err) {
         // Don't promote to component-level error state — a failed single
         // BBL fetch shouldn't take down the whole map. Caller decides.
         console.warn(`[useParcels] loadParcelByBbl(${bbl}) failed:`, err);
-        return null;
+        return { status: 'error' };
       }
     },
     [],
+  );
+
+  const loadParcelByBbl = useCallback(
+    async (bbl: string): Promise<Parcel | null> => {
+      const r = await resolveParcelByBbl(bbl);
+      return r.status === 'ok' ? r.parcel : null;
+    },
+    [resolveParcelByBbl],
   );
 
   // ---- Derived projections ------------------------------------------------
@@ -184,5 +203,5 @@ export function useParcels(bbox: Bbox | null): UseParcelsResult {
     [parcels],
   );
 
-  return { parcels, mappableParcels, loading, error, loadParcelByBbl };
+  return { parcels, mappableParcels, loading, error, loadParcelByBbl, resolveParcelByBbl };
 }

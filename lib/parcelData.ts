@@ -57,15 +57,24 @@ export async function fetchDobRowsForBbl(bbl: string): Promise<RawPermitRow[]> {
   url.searchParams.set('$order', 'issued_date DESC');
   url.searchParams.set('$limit', String(DOB_HISTORY_LIMIT));
 
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  if (process.env.SOCRATA_APP_TOKEN) {
-    headers['X-App-Token'] = process.env.SOCRATA_APP_TOKEN;
-  }
+  const token = process.env.SOCRATA_APP_TOKEN;
+  const get = (withToken: boolean) =>
+    fetch(url, {
+      headers: {
+        Accept: 'application/json',
+        ...(withToken && token ? { 'X-App-Token': token } : {}),
+      },
+      signal: AbortSignal.timeout(DOB_TIMEOUT_MS),
+    });
 
-  const res = await fetch(url, {
-    headers,
-    signal: AbortSignal.timeout(DOB_TIMEOUT_MS),
-  });
+  let res = await get(true);
+  // Socrata answers 401/403 to an invalid app token, even though the same
+  // request without a token works. That turned every expired-only parcel
+  // into an "outage" from Dec 10, 2026 (story 17). Retry once without it.
+  if (token && (res.status === 401 || res.status === 403)) {
+    console.warn(`[parcelData] SOCRATA_APP_TOKEN rejected (${res.status}); retrying without it`);
+    res = await get(false);
+  }
   if (!res.ok) throw new Error(`DOB NOW ${res.status} ${res.statusText}`);
   const rows = (await res.json()) as RawPermitRow[];
   if (!Array.isArray(rows)) throw new Error('DOB NOW returned a non-array body');

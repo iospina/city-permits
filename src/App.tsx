@@ -33,6 +33,7 @@ import { useParcels } from './hooks/useParcels';
 import { useSearch } from './hooks/useSearch';
 import MapView from './components/MapView';
 import SearchBar from './components/SearchBar';
+import ParcelUnavailableSheet from './components/ParcelUnavailableSheet';
 import ParcelDetailSheet from './components/ParcelDetailSheet';
 import CityExplorerSwitcher from './components/CityExplorerSwitcher';
 import { lookupBblByLatLng } from './services/geosearch';
@@ -306,7 +307,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
   // side to NYC's extent. `loadParcelByBbl` covers BBL-specific paths that
   // don't depend on viewport (cold-start /parcel/{bbl}, popstate, search).
   const [bbox, setBbox] = useState<Bbox | null>(null);
-  const { parcels, mappableParcels, loading, error, loadParcelByBbl } =
+  const { parcels, mappableParcels, loading, error, loadParcelByBbl, resolveParcelByBbl } =
     useParcels(bbox);
   const {
     query,
@@ -316,7 +317,16 @@ export default function App({ initialParcel = null }: AppProps = {}) {
     loading: searchLoading,
   } = useSearch();
 
-  const [selectedParcel, setSelectedParcel] = useState<Parcel | null>(initialParcel);
+  const [selectedParcel, setSelectedParcelState] = useState<Parcel | null>(initialParcel);
+  // A /parcel/{bbl} whose permits couldn't be loaded (DOB NOW lookup failed):
+  // the URL stays and a sheet offers a retry (story 17).
+  const [unavailableBbl, setUnavailableBbl] = useState<string | null>(null);
+  const [retryingUnavailable, setRetryingUnavailable] = useState(false);
+  // Opening or closing a real parcel always clears the unavailable state.
+  const setSelectedParcel = useCallback((p: Parcel | null) => {
+    setUnavailableBbl(null);
+    setSelectedParcelState(p);
+  }, []);
   const [sheetSource, setSheetSource] = useState<SheetSource>(
     initialParcel ? 'share_link' : 'map',
   );
@@ -363,11 +373,14 @@ export default function App({ initialParcel = null }: AppProps = {}) {
       return;
     }
 
-    loadParcelByBbl(initialBblFromUrl).then((parcel) => {
+    resolveParcelByBbl(initialBblFromUrl).then((r) => {
       urlReadyRef.current = true;
-      if (parcel) {
-        setSelectedParcel(parcel);
+      if (r.status === 'ok') {
+        setSelectedParcel(r.parcel);
         setSheetSource('share_link');
+      } else if (r.status === 'error') {
+        // The parcel may exist; its lookup failed. Stay on its URL.
+        setUnavailableBbl(initialBblFromUrl);
       } else {
         // Nothing to show: land on the map at "/" (as before), replacing the
         // dead deep link instead of stacking a history entry on top of it.
@@ -378,17 +391,18 @@ export default function App({ initialParcel = null }: AppProps = {}) {
         );
       }
     });
-  }, [initialBblFromUrl, initialParcel, loadParcelByBbl]);
+  }, [initialBblFromUrl, initialParcel, resolveParcelByBbl, setSelectedParcel]);
 
   // Keep the URL in sync with selection state (after the landing URL has
   // resolved). Moving to a different path starts a clean URL.
   useEffect(() => {
     if (!urlReadyRef.current) return;
-    const targetPath = selectedParcel ? `/parcel/${selectedParcel.bbl}` : '/';
+    const bbl = selectedParcel?.bbl ?? unavailableBbl;
+    const targetPath = bbl ? `/parcel/${bbl}` : '/';
     if (window.location.pathname !== targetPath) {
-      window.history.pushState({ bbl: selectedParcel?.bbl ?? null }, '', targetPath);
+      window.history.pushState({ bbl }, '', targetPath);
     }
-  }, [selectedParcel]);
+  }, [selectedParcel, unavailableBbl]);
 
   // Browser back/forward: re-derive selection from the URL.
   useEffect(() => {
@@ -398,13 +412,33 @@ export default function App({ initialParcel = null }: AppProps = {}) {
         setSelectedParcel(null);
         return;
       }
-      const parcel = await loadParcelByBbl(bbl);
-      setSelectedParcel(parcel);
-      if (parcel) setSheetSource('share_link');
+      const r = await resolveParcelByBbl(bbl);
+      if (r.status === 'ok') {
+        setSelectedParcel(r.parcel);
+        setSheetSource('share_link');
+      } else if (r.status === 'error') {
+        setSelectedParcelState(null);
+        setUnavailableBbl(bbl);
+      } else {
+        setSelectedParcel(null);
+      }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [loadParcelByBbl]);
+  }, [resolveParcelByBbl, setSelectedParcel]);
+
+  const handleRetryUnavailable = useCallback(async () => {
+    if (!unavailableBbl) return;
+    setRetryingUnavailable(true);
+    const r = await resolveParcelByBbl(unavailableBbl);
+    setRetryingUnavailable(false);
+    if (r.status === 'ok') {
+      setSelectedParcel(r.parcel);
+      setSheetSource('share_link');
+    } else if (r.status === 'none') {
+      setSelectedParcel(null);
+    }
+  }, [unavailableBbl, resolveParcelByBbl, setSelectedParcel]);
 
   // For URL-driven selection (cold-start /parcel/{bbl} or back/forward),
   // fly the map to the parcel once both the parcel AND the map are ready.
@@ -617,7 +651,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
   }, []);
 
   return (
-    <div className={`cp-app${selectedParcel ? ' cp-app--sheet-open' : ''}`}>
+    <div className={`cp-app${selectedParcel || unavailableBbl ? ' cp-app--sheet-open' : ''}`}>
       {/* Map — always behind everything */}
       <MapView
         parcels={mappableParcels}
@@ -683,6 +717,14 @@ export default function App({ initialParcel = null }: AppProps = {}) {
           saved={savedParcelIds.has(selectedParcel.parcelId)}
           onClose={handleCloseSheet}
           onBookmarkToggle={handleBookmarkToggle}
+        />
+      )}
+      {!selectedParcel && unavailableBbl && (
+        <ParcelUnavailableSheet
+          bbl={unavailableBbl}
+          retrying={retryingUnavailable}
+          onRetry={handleRetryUnavailable}
+          onClose={handleCloseSheet}
         />
       )}
 

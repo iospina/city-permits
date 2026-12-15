@@ -1360,3 +1360,17 @@ ul {
                 inset 0 1px 0 rgba(255, 255, 255, 0.8);
   }
 }
+
+/* Parcel whose permit history couldn't be loaded (story 17). */
+.cp-unavailable {
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.cp-unavailable-text {
+  font-size: 14px;
+  color: #3c4043;
+}

@@ -8,7 +8,8 @@
 // our permits table. When the BBL has none, the shared lookup falls back to
 // DOB NOW live so a parcel whose permits all expired still shows its
 // history (same data the server-rendered /parcel/{bbl} page uses).
-// Empty array for an unknown or invalid BBL.
+// Empty array for an unknown or invalid BBL. 503 when the DOB NOW lookup
+// fails, so the client can tell an outage from an unknown BBL.
 // ---------------------------------------------------------------------------
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
@@ -29,10 +30,11 @@ export default async function handler(
     if (result.reason === 'db') {
       return res.status(500).json({ error: 'Database lookup failed' });
     }
-    // DOB fallback failed: behave like before (no active rows), and keep
-    // the CDN from holding the miss for long.
-    res.setHeader('Cache-Control', 'public, s-maxage=60');
-    return res.status(200).json([]);
+    // DOB fallback failed: say so, so the app keeps the parcel URL and
+    // offers a retry instead of treating the BBL as unknown (story 17).
+    // Never cached.
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(503).json({ error: 'Permit history lookup failed' });
   }
 
   res.setHeader(
