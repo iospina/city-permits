@@ -816,11 +816,17 @@ ul {
   line-height: 24px;
 }
 
-.cp-permit-title .cp-permit-badge {
+/* Status tag in the Work Status row (story 21). */
+.cp-permit-value .cp-permit-badge {
   display: inline-block;
+  margin-left: 0;
   line-height: 18px;
-  vertical-align: 1px;
   white-space: nowrap;
+}
+
+.cp-permit-expired-note {
+  color: #7a5a00;
+  font-weight: 500;
 }
 
 /* Chevron: 44px target, pulled into the card's padding so the title row
