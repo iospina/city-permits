@@ -996,7 +996,8 @@ ul {
 
 .cp-suffix-tooltip-trigger .material-symbols-outlined {
   font-size: 16px;
-  font-variation-settings: "'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20";
+  /* Filled info icon for legibility at 16px. */
+  font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20;
 }
 
 .cp-suffix-tooltip-content {
