@@ -20,7 +20,7 @@ import PermitCard from './PermitCard';
 import EmptyState from './EmptyState';
 import PermitHistorySection from './PermitHistorySection';
 import AboutParcelSection from './AboutParcelSection';
-import { track, AnalyticsEvents } from '../services/analytics';
+import { track, AnalyticsEvents, distinctId } from '../services/analytics';
 import { isInternalDevice } from '../services/internalOptOut';
 import { findVenueAliasByBbl } from '../services/venueAliases';
 import { formatStreetAddress, formatBorough } from '../utils/formatters';
@@ -289,10 +289,17 @@ export default function ParcelDetailSheet({
   const [inviteAfterIndex, setInviteAfterIndex] = useState<number | null>(null);
   useEffect(() => setInviteAfterIndex(null), [parcel.parcelId]);
 
-  const researchUrl = `${RESEARCH_FORM_URL}?${new URLSearchParams({
+  // Hidden fields for the research form's webhook (story 12): the parcel,
+  // this visitor's PostHog id, and whether this is one of our own devices.
+  const researchParams = new URLSearchParams({
     src: 'citypermits',
     address: formatStreetAddress(parcel.displayAddress),
-  }).toString()}`;
+  });
+  if (parcel.bbl) researchParams.set('bbl', parcel.bbl);
+  const phId = distinctId();
+  if (phId) researchParams.set('ph_id', phId);
+  if (isInternalDevice()) researchParams.set('internal', '1');
+  const researchUrl = `${RESEARCH_FORM_URL}?${researchParams.toString()}`;
 
   const handlePermitExpand = (index: number) => {
     if (inviteAfterIndex !== null || showAlertsPrompt) return;
