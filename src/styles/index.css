@@ -40,6 +40,7 @@
   --cp-tile-saved: #c2e7ff;
   --cp-tile-saved-hover: #a8dbff;
   --cp-saved-ui: #c93400;
+  --cp-on-saved: #ffffff;
   --cp-prompt-bg: #f1f6fe;
   --cp-prompt-border: #d3e3fd;
 
@@ -91,6 +92,7 @@
     --cp-tile-saved: rgba(168, 199, 250, 0.26);
     --cp-tile-saved-hover: rgba(168, 199, 250, 0.32);
     --cp-saved-ui: #ff9f0a;
+    --cp-on-saved: #202124;
     --cp-prompt-bg: rgba(138, 180, 248, 0.12);
     --cp-prompt-border: rgba(138, 180, 248, 0.24);
 
@@ -438,6 +440,143 @@ ul {
   color: var(--cp-danger);
 }
 
+
+/* ---- Saved control (story 22): bookmark beside the search bar, with the
+   number of saved buildings in a small badge. Same circle as locate. */
+.cp-saved-btn {
+  position: relative;
+}
+
+.cp-saved-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--cp-saved-ui);
+  color: var(--cp-on-saved);
+  font: 600 11px/18px 'Roboto', system-ui, sans-serif;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--cp-surface);
+}
+
+/* ===========================================================================
+   Saved buildings list (story 22): same shell as the parcel sheet.
+   =========================================================================== */
+
+.cp-saved-content {
+  padding: 0 0 16px;
+}
+
+.cp-saved-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px;
+}
+
+.cp-saved-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--cp-divider);
+}
+
+.cp-saved-row:last-child {
+  border-bottom: none;
+}
+
+.cp-saved-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 8px;
+  border-radius: 12px;
+  text-align: left;
+  color: var(--cp-text);
+  transition: background 120ms;
+}
+
+.cp-saved-row-main:hover:not(:disabled) {
+  background: var(--cp-hover);
+}
+
+.cp-saved-row-main:focus-visible {
+  outline: 2px solid var(--cp-focus);
+  outline-offset: -2px;
+}
+
+.cp-saved-row-main:disabled {
+  cursor: default;
+}
+
+.cp-saved-row-title {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--cp-text);
+}
+
+.cp-saved-row-context {
+  font-size: 13px;
+  color: var(--cp-text-2);
+}
+
+.cp-saved-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--cp-text-2);
+  min-height: 18px;
+}
+
+.cp-saved-new {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--cp-tile);
+  color: var(--cp-accent-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cp-saved-remove {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+}
+
+.cp-saved-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 24px 32px 16px;
+}
+
+.cp-saved-empty-icon {
+  font-size: 32px;
+  color: var(--cp-text-3);
+}
+
+.cp-saved-empty-title {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--cp-text);
+}
+
+.cp-saved-empty-text {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cp-text-2);
+}
 
 /* ===========================================================================
    Parcel Detail Sheet — phone default (full-width bottom sheet)
