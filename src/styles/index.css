@@ -667,6 +667,11 @@ ul {
   color: var(--cp-accent-text);
 }
 
+/* Research invite: filled icon, like the other filled icons on the sheet. */
+.cp-research-invite .cp-alerts-prompt-icon {
+  font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
 .cp-alerts-prompt-title {
   font-size: 15px;
   font-weight: 500;
@@ -1124,9 +1129,11 @@ ul {
   transition: color 120ms;
 }
 
+/* Hover darkens the icon to the primary text color; no blue. Keyboard
+   focus keeps its blue ring below. */
 .cp-suffix-tooltip-trigger:hover,
 .cp-suffix-tooltip-trigger:focus-visible {
-  color: var(--cp-focus);
+  color: var(--cp-text);
 }
 
 .cp-suffix-tooltip-trigger:focus-visible {
