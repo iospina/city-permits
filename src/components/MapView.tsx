@@ -59,11 +59,42 @@ const LAYER_CLUSTER_FILL  = 'clusters-fill';
 const LAYER_CLUSTER_COUNT = 'cluster-count';
 const LAYER_POINTS        = 'unclustered-point';
 
-// Brand palette — kept in sync with the rest of the design system
-const BLUE_DEFAULT        = '#0062CF'; // unsaved parcel
-const BLUE_SELECTED       = '#004BA0'; // selected, unsaved (darker)
-const ORANGE_SAVED        = '#EB6800'; // saved parcel
-const ORANGE_SAVED_SELECT = '#C45200'; // selected + saved (darker)
+// Point palette: Apple system blue and orange, in light and dark (story 19).
+// Selected states use Apple's increased-contrast variants of the same hues.
+// The basemap follows the system appearance too: Mapbox Light or Dark.
+interface MapTheme {
+  style: string;
+  blue: string;
+  blueSelected: string;
+  orange: string;
+  orangeSelected: string;
+  stroke: string;
+}
+
+const MAP_THEMES: Record<'light' | 'dark', MapTheme> = {
+  light: {
+    style: 'mapbox://styles/mapbox/light-v11',
+    blue: '#007AFF',
+    blueSelected: '#0040DD',
+    orange: '#FF9500',
+    orangeSelected: '#C93400',
+    stroke: '#FFFFFF',
+  },
+  dark: {
+    style: 'mapbox://styles/mapbox/dark-v11',
+    blue: '#0A84FF',
+    blueSelected: '#409CFF',
+    orange: '#FF9F0A',
+    orangeSelected: '#FFB340',
+    stroke: '#1C1C1E',
+  },
+};
+
+const DARK_QUERY = '(prefers-color-scheme: dark)';
+
+function currentScheme(): 'light' | 'dark' {
+  return typeof window !== 'undefined' && window.matchMedia?.(DARK_QUERY).matches ? 'dark' : 'light';
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -158,16 +189,20 @@ export default function MapView({
 
     const map = new mapboxgl.Map({
       container: containerRef.current,
-      style: 'mapbox://styles/mapbox/light-v11',
+      style: MAP_THEMES[currentScheme()].style,
       center: NYC_CENTER,
       zoom: NYC_ZOOM,
     });
 
     map.addControl(new mapboxgl.NavigationControl(), 'top-right');
 
-    map.on('load', () => {
-      track(AnalyticsEvents.MAP_VIEW_LOADED);
-
+    // Source and layers are (re)added on every style load: the first load,
+    // and each switch between the light and dark basemaps (story 19), since
+    // setStyle drops custom sources and layers. Click handlers below are
+    // bound to layer ids, so they survive the switch.
+    const addParcelLayers = () => {
+      if (map.getSource(SOURCE_ID)) return;
+      const t = MAP_THEMES[currentScheme()];
       // -- GeoJSON source with native Mapbox clustering ----------------------
       map.addSource(SOURCE_ID, {
         type: 'geojson',
@@ -202,7 +237,7 @@ export default function MapView({
         source: SOURCE_ID,
         filter: ['has', 'point_count'],
         paint: {
-          'circle-color': ['case', ['>', ['get', 'savedCount'], 0], ORANGE_SAVED, BLUE_DEFAULT],
+          'circle-color': ['case', ['>', ['get', 'savedCount'], 0], t.orange, t.blue],
           'circle-opacity': 0.22,
           'circle-radius': [
             'step', ['get', 'point_count'],
@@ -220,7 +255,7 @@ export default function MapView({
         source: SOURCE_ID,
         filter: ['has', 'point_count'],
         paint: {
-          'circle-color': ['case', ['>', ['get', 'savedCount'], 0], ORANGE_SAVED, BLUE_DEFAULT],
+          'circle-color': ['case', ['>', ['get', 'savedCount'], 0], t.orange, t.blue],
           'circle-opacity': 0.65,
           'circle-radius': [
             'step', ['get', 'point_count'],
@@ -262,10 +297,10 @@ export default function MapView({
         paint: {
           'circle-color': [
             'match', ['get', 'state'],
-            'selected',       BLUE_SELECTED,
-            'saved',          ORANGE_SAVED,
-            'selected-saved', ORANGE_SAVED_SELECT,
-            BLUE_DEFAULT,
+            'selected',       t.blueSelected,
+            'saved',          t.orange,
+            'selected-saved', t.orangeSelected,
+            t.blue,
           ],
           'circle-radius': [
             'match', ['get', 'state'],
@@ -274,10 +309,20 @@ export default function MapView({
             6,
           ],
           'circle-stroke-width': 2,
-          'circle-stroke-color': '#ffffff',
+          'circle-stroke-color': t.stroke,
           'circle-opacity': 1,
         },
       });
+    };
+    map.on('style.load', addParcelLayers);
+
+    // Follow the system appearance without a reload.
+    const media = window.matchMedia?.(DARK_QUERY);
+    const onSchemeChange = () => map.setStyle(MAP_THEMES[currentScheme()].style);
+    media?.addEventListener?.('change', onSchemeChange);
+
+    map.on('load', () => {
+      track(AnalyticsEvents.MAP_VIEW_LOADED);
 
       // -- Cluster click: zoom in until the cluster breaks apart -------------
       map.on('click', LAYER_CLUSTER_FILL, (e) => {
@@ -320,6 +365,7 @@ export default function MapView({
     onMapReady?.(map);
 
     return () => {
+      media?.removeEventListener?.('change', onSchemeChange);
       map.remove();
       mapRef.current = null;
     };
