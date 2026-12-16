@@ -48,12 +48,11 @@ describe('Permit card header (story 20)', () => {
     expect(screen.queryByText('Active')).toBeNull();
   });
 
-  it('expired cards show the tag right after the title, inside the title flow', () => {
+  it('the title row holds only the title and the chevron (story 21)', () => {
     render(<PermitCard permit={expired} expandable />);
     const title = document.querySelector('.cp-permit-title')!;
-    expect(title.children[0].textContent).toBe('Sprinklers');
-    expect(title.children[1].textContent).toBe('scheduleExpired');
-    // The chevron is outside the title flow, last in the row.
+    expect(title.textContent).toBe('Sprinklers');
+    expect(title.querySelector('.cp-permit-badge')).toBeNull();
     const header = document.querySelector('.cp-permit-header')!;
     expect(header.lastElementChild).toBe(chevron());
   });

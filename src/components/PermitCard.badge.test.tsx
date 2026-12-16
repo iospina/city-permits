@@ -28,22 +28,38 @@ const badge = () => document.querySelector('.cp-permit-badge');
 
 afterEach(cleanup);
 
-describe('Permit card tags (story 14)', () => {
-  it('active permits carry no tag (story 20)', () => {
+const row = (label: string) =>
+  [...document.querySelectorAll('.cp-permit-field')].find(
+    (f) => f.querySelector('.cp-permit-label')?.textContent === label,
+  )!;
+
+describe('Permit status in the Work Status row (stories 14, 20, 21)', () => {
+  it('active permits: plain "Permit Issued", no tag, no Expired note', () => {
     render(<PermitCard permit={{ ...base, isActive: true }} />);
     expect(badge()).toBeNull();
+    expect(row('Work Status').querySelector('.cp-permit-value')!.textContent).toBe('Permit Issued');
+    expect(document.querySelector('.cp-permit-expired-note')).toBeNull();
   });
 
-  it('an expired Permit Issued permit says Expired', () => {
+  it('expired: yellow tag with a clock reading DOB\'s "Permit Issued", and "· Expired" after the date', () => {
     render(<PermitCard permit={base} />);
-    expect(badge()!.textContent).toBe('scheduleExpired'); // icon ligature + label
-    expect(badge()!.classList.contains('cp-permit-badge--expired')).toBe(true);
-    expect(badge()!.querySelector('.cp-permit-badge-icon')!.getAttribute('aria-hidden')).toBe('true');
+    const tag = row('Work Status').querySelector('.cp-permit-badge')!;
+    expect(tag.textContent).toBe('schedulePermit Issued'); // icon ligature + label
+    expect(tag.classList.contains('cp-permit-badge--expired')).toBe(true);
+    expect(tag.querySelector('.cp-permit-badge-icon')!.getAttribute('aria-hidden')).toBe('true');
+    expect(row('Expires').querySelector('.cp-permit-value')!.textContent).toBe('Dec 14, 2026 · Expired');
   });
 
-  it('other inactive permits show their DOB status', () => {
+  it('signed-off: green tag with a check, no Expired note', () => {
     render(<PermitCard permit={{ ...base, permitStatus: 'Signed-off' }} />);
-    expect(badge()!.textContent).toBe('check_circleSigned-off');
-    expect(badge()!.classList.contains('cp-permit-badge--signed-off')).toBe(true);
+    const tag = row('Work Status').querySelector('.cp-permit-badge')!;
+    expect(tag.textContent).toBe('check_circleSigned-off');
+    expect(tag.classList.contains('cp-permit-badge--signed-off')).toBe(true);
+    expect(document.querySelector('.cp-permit-expired-note')).toBeNull();
+  });
+
+  it('no tag next to the title', () => {
+    render(<PermitCard permit={base} />);
+    expect(document.querySelector('.cp-permit-title .cp-permit-badge')).toBeNull();
   });
 });

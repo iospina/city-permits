@@ -69,18 +69,24 @@ function SuffixTooltip({ suffix, label }: { suffix: string; label: string }) {
 }
 
 /**
- * Permit History tag (stories 14 and 20). DOB has two statuses:
- *   Permit Issued past its expiry -> "Expired": yellow with a clock. DOB
- *     never recorded the work as closed out, so it's worth asking about.
- *   Signed-off -> green with a check: closed out properly.
- * Anything else DOB may add later shows as-is in neutral gray. Filled icons
- * for legibility at tag size; hidden from screen readers (the label says it).
+ * History status (stories 14, 20, 21). Shown once, in the Work Status row, in
+ * DOB's own words. DOB has two statuses:
+ *   Permit Issued past its expiry: yellow tag with a clock. DOB never recorded
+ *     the work as closed out, so it's worth asking about. The Expires row adds
+ *     "· Expired" so the color is explained in words.
+ *   Signed-off: green tag with a check, closed out properly.
+ * Anything else DOB may add later shows as-is in neutral. Filled icons for
+ * legibility at tag size; hidden from screen readers (the text says it).
  */
+function historyVariant(status: string): 'expired' | 'signed-off' | 'other' {
+  if (status === 'Permit Issued') return 'expired';
+  if (status === 'Signed-off') return 'signed-off';
+  return 'other';
+}
+
 function StatusTag({ status }: { status: string }) {
-  const expired = status === 'Permit Issued' || !status;
-  const signedOff = status === 'Signed-off';
-  const variant = expired ? 'expired' : signedOff ? 'signed-off' : 'other';
-  const icon = expired ? 'schedule' : signedOff ? 'check_circle' : null;
+  const variant = historyVariant(status);
+  const icon = variant === 'expired' ? 'schedule' : variant === 'signed-off' ? 'check_circle' : null;
   return (
     <span className={`cp-permit-badge cp-permit-badge--${variant}`}>
       {icon && (
@@ -88,7 +94,7 @@ function StatusTag({ status }: { status: string }) {
           {icon}
         </span>
       )}
-      {expired ? 'Expired' : status}
+      {status}
     </span>
   );
 }
@@ -112,6 +118,7 @@ function formatCurrency(amount: number): string {
 export default function PermitCard({ permit, expandable = false, onExpand }: PermitCardProps) {
   const [expanded, setExpanded] = useState(false);
   const title = permit.workType || permit.workPermitText || 'Permit';
+  const expiredUnsigned = !permit.isActive && historyVariant(permit.permitStatus) === 'expired';
 
   const toggleExpand = () => {
     const next = !expanded;
@@ -129,10 +136,8 @@ export default function PermitCard({ permit, expandable = false, onExpand }: Per
       {/* Summary — always visible */}
       <div className="cp-permit-summary">
         <div className="cp-permit-header">
-          {/* Title and tag flow together, so a long title wraps with its tag. */}
           <span className="cp-permit-title">
             <span className="cp-permit-category">{title}</span>
-            {!permit.isActive && <StatusTag status={permit.permitStatus} />}
           </span>
           {expandable && (
             <button
@@ -155,7 +160,13 @@ export default function PermitCard({ permit, expandable = false, onExpand }: Per
 
         <div className="cp-permit-field">
           <span className="cp-permit-label">Work Status</span>
-          <span className="cp-permit-value">{permit.permitStatus || '—'}</span>
+          <span className="cp-permit-value">
+            {!permit.isActive && permit.permitStatus ? (
+              <StatusTag status={permit.permitStatus} />
+            ) : (
+              permit.permitStatus || '—'
+            )}
+          </span>
         </div>
         <div className="cp-permit-field">
           <span className="cp-permit-label">Issued</span>
@@ -163,7 +174,10 @@ export default function PermitCard({ permit, expandable = false, onExpand }: Per
         </div>
         <div className="cp-permit-field">
           <span className="cp-permit-label">Expires</span>
-          <span className="cp-permit-value">{formatDate(permit.expiredDate)}</span>
+          <span className="cp-permit-value">
+            {formatDate(permit.expiredDate)}
+            {expiredUnsigned && <span className="cp-permit-expired-note"> · Expired</span>}
+          </span>
         </div>
         <div className="cp-permit-field">
           <span className="cp-permit-label">Filing Reason</span>
