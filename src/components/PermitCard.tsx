@@ -1,8 +1,9 @@
 // ---------------------------------------------------------------------------
 // PermitCard.tsx
-// Displays a single permit.  Active permits include an "Expand Details"
-// toggle to show additional metadata.  Historical permits are summary-only
-// (adjustment #2).
+// Displays a single permit. A chevron at the right of the title row opens
+// the extra metadata, on active and historical cards alike (story 20).
+// Active cards carry no status tag (their section already says they are
+// active); historical cards show Expired, or the DOB status, after the title.
 // ---------------------------------------------------------------------------
 
 import { useState } from 'react';
@@ -67,6 +68,31 @@ function SuffixTooltip({ suffix, label }: { suffix: string; label: string }) {
   );
 }
 
+/**
+ * Permit History tag (stories 14 and 20). DOB has two statuses:
+ *   Permit Issued past its expiry -> "Expired": yellow with a clock. DOB
+ *     never recorded the work as closed out, so it's worth asking about.
+ *   Signed-off -> green with a check: closed out properly.
+ * Anything else DOB may add later shows as-is in neutral gray. Filled icons
+ * for legibility at tag size; hidden from screen readers (the label says it).
+ */
+function StatusTag({ status }: { status: string }) {
+  const expired = status === 'Permit Issued' || !status;
+  const signedOff = status === 'Signed-off';
+  const variant = expired ? 'expired' : signedOff ? 'signed-off' : 'other';
+  const icon = expired ? 'schedule' : signedOff ? 'check_circle' : null;
+  return (
+    <span className={`cp-permit-badge cp-permit-badge--${variant}`}>
+      {icon && (
+        <span className="material-symbols-outlined cp-permit-badge-icon" aria-hidden="true">
+          {icon}
+        </span>
+      )}
+      {expired ? 'Expired' : status}
+    </span>
+  );
+}
+
 function formatDate(iso: string): string {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -85,6 +111,7 @@ function formatCurrency(amount: number): string {
 
 export default function PermitCard({ permit, expandable = false, onExpand }: PermitCardProps) {
   const [expanded, setExpanded] = useState(false);
+  const title = permit.workType || permit.workPermitText || 'Permit';
 
   const toggleExpand = () => {
     const next = !expanded;
@@ -102,18 +129,27 @@ export default function PermitCard({ permit, expandable = false, onExpand }: Per
       {/* Summary — always visible */}
       <div className="cp-permit-summary">
         <div className="cp-permit-header">
-          <span className="cp-permit-category">
-            {permit.workType || permit.workPermitText || 'Permit'}
+          {/* Title and tag flow together, so a long title wraps with its tag. */}
+          <span className="cp-permit-title">
+            <span className="cp-permit-category">{title}</span>
+            {!permit.isActive && <StatusTag status={permit.permitStatus} />}
           </span>
-          {permit.isActive ? (
-            <span className="cp-permit-badge">Active</span>
-          ) : (
-            // Permit History: say why it isn't active (story 14).
-            <span className="cp-permit-badge cp-permit-badge--inactive">
-              {permit.permitStatus === 'Permit Issued' || !permit.permitStatus
-                ? 'Expired'
-                : permit.permitStatus}
-            </span>
+          {expandable && (
+            <button
+              type="button"
+              className="cp-permit-chevron"
+              onClick={toggleExpand}
+              aria-expanded={expanded}
+              aria-label={`${expanded ? 'Hide' : 'Show'} details for ${title} permit`}
+            >
+              <span
+                className="material-symbols-outlined"
+                aria-hidden="true"
+                style={{ transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)' }}
+              >
+                expand_more
+              </span>
+            </button>
           )}
         </div>
 
@@ -147,7 +183,7 @@ export default function PermitCard({ permit, expandable = false, onExpand }: Per
         })()}
       </div>
 
-      {/* Expanded metadata — only for active permits */}
+      {/* Expanded metadata */}
       {expandable && expanded && (() => {
         // Legibility sprint (May 2026): when the work_permit trailing
         // suffix is one we have a plain-English label for, show an info
@@ -194,27 +230,6 @@ export default function PermitCard({ permit, expandable = false, onExpand }: Per
         );
       })()}
 
-      {/* Expand / Collapse toggle — active permits only */}
-      {expandable && (
-        <button
-          className="cp-permit-toggle"
-          onClick={toggleExpand}
-          aria-expanded={expanded}
-        >
-          <span className="cp-permit-toggle-label">
-            {expanded ? 'Collapse Details' : 'Expand Details'}
-          </span>
-          <span
-            className="material-symbols-outlined cp-permit-toggle-chevron"
-            aria-hidden="true"
-            style={{
-              transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)',
-            }}
-          >
-            expand_more
-          </span>
-        </button>
-      )}
     </div>
   );
 }

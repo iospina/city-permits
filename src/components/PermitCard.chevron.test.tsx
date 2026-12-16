@@ -1,0 +1,113 @@
+// @vitest-environment jsdom
+// ---------------------------------------------------------------------------
+// Story 20: chevron to expand permit cards; status tags only where they add
+// information.
+// ---------------------------------------------------------------------------
+
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../services/analytics', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../services/analytics')>();
+  return { ...real, track: vi.fn(), initAnalytics: vi.fn() };
+});
+
+import PermitCard from './PermitCard';
+import { track, AnalyticsEvents } from '../services/analytics';
+import type { Permit } from '../types';
+
+const base = {
+  workPermit: 'B01345542-I1-FO',
+  trackingNumber: 'T-123',
+  jobFilingNumber: 'B01345542-I1',
+  sequenceNumber: 2,
+  permitStatus: 'Permit Issued',
+  workPermitText: '',
+  filingReason: 'Initial Permit',
+  workType: 'Foundation',
+  workLocation: 'Entire building',
+  jobDescription: 'New foundation.',
+  estimatedJobCost: 50000,
+  approvedDate: '2026-11-01T00:00:00.000',
+  issuedDate: '2026-11-02T00:00:00.000',
+  expiredDate: '2027-11-02T00:00:00.000',
+  isActive: true,
+} as unknown as Permit;
+const expired = { ...base, workType: 'Sprinklers', isActive: false, expiredDate: '2026-01-02T00:00:00.000' } as Permit;
+
+const chevron = () => document.querySelector('.cp-permit-chevron') as HTMLButtonElement;
+const expandedCalls = () => vi.mocked(track).mock.calls.filter(([n]) => n === AnalyticsEvents.PERMIT_DETAILS_EXPANDED);
+
+beforeEach(() => vi.mocked(track).mockClear());
+afterEach(cleanup);
+
+describe('Permit card header (story 20)', () => {
+  it('active cards show no status tag', () => {
+    render(<PermitCard permit={base} expandable />);
+    expect(document.querySelector('.cp-permit-badge')).toBeNull();
+    expect(screen.queryByText('Active')).toBeNull();
+  });
+
+  it('expired cards show the tag right after the title, inside the title flow', () => {
+    render(<PermitCard permit={expired} expandable />);
+    const title = document.querySelector('.cp-permit-title')!;
+    expect(title.children[0].textContent).toBe('Sprinklers');
+    expect(title.children[1].textContent).toBe('scheduleExpired');
+    // The chevron is outside the title flow, last in the row.
+    const header = document.querySelector('.cp-permit-header')!;
+    expect(header.lastElementChild).toBe(chevron());
+  });
+
+  it('no Expand Details link; the chevron is the only toggle', () => {
+    render(<PermitCard permit={base} expandable />);
+    expect(screen.queryByText(/Expand Details|Collapse Details/)).toBeNull();
+    expect(document.querySelectorAll('button[aria-expanded]')).toHaveLength(1);
+  });
+
+  it('expands and collapses with the same extra fields, chevron rotating', () => {
+    render(<PermitCard permit={base} expandable />);
+    const icon = () => chevron().querySelector('span') as HTMLElement;
+    expect(screen.queryByText('Tracking Number')).toBeNull();
+    expect(icon().style.transform).toBe('rotate(0deg)');
+
+    fireEvent.click(chevron());
+    for (const label of ['Work Permit', 'Approved', 'Work Location', 'Estimated Job Cost', 'Tracking Number', 'Job Filing Number', 'Sequence Number']) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+    expect(chevron().getAttribute('aria-expanded')).toBe('true');
+    expect(icon().style.transform).toBe('rotate(180deg)');
+
+    fireEvent.click(chevron());
+    expect(screen.queryByText('Tracking Number')).toBeNull();
+    expect(chevron().getAttribute('aria-expanded')).toBe('false');
+    expect(icon().style.transform).toBe('rotate(0deg)');
+  });
+
+  it('collapsed content is unchanged', () => {
+    render(<PermitCard permit={base} expandable />);
+    for (const label of ['Work Status', 'Issued', 'Expires', 'Filing Reason', 'Job Description']) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+  });
+
+  it('permit_details_expanded fires once per expand, with the same properties as before', () => {
+    const onExpand = vi.fn();
+    render(<PermitCard permit={base} expandable onExpand={onExpand} />);
+    fireEvent.click(chevron());
+    expect(expandedCalls()).toEqual([[AnalyticsEvents.PERMIT_DETAILS_EXPANDED, { trackingNumber: 'T-123' }]]);
+    expect(onExpand).toHaveBeenCalledTimes(1);
+    fireEvent.click(chevron()); // collapse: no event
+    expect(expandedCalls()).toHaveLength(1);
+  });
+
+  it('is a native, labelled, focusable button (Enter and Space toggle it natively)', () => {
+    render(<PermitCard permit={base} expandable />);
+    const btn = screen.getByRole('button', { name: 'Show details for Foundation permit' });
+    expect(btn.tagName).toBe('BUTTON');
+    expect(btn.getAttribute('type')).toBe('button');
+    btn.focus();
+    expect(document.activeElement).toBe(btn);
+    fireEvent.click(btn);
+    expect(screen.getByRole('button', { name: 'Hide details for Foundation permit' }).getAttribute('aria-expanded')).toBe('true');
+  });
+});
