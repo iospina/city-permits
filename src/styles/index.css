@@ -1124,9 +1124,11 @@ ul {
   transition: color 120ms;
 }
 
+/* Hover darkens the icon to the primary text color; no blue. Keyboard
+   focus keeps its blue ring below. */
 .cp-suffix-tooltip-trigger:hover,
 .cp-suffix-tooltip-trigger:focus-visible {
-  color: var(--cp-focus);
+  color: var(--cp-text);
 }
 
 .cp-suffix-tooltip-trigger:focus-visible {
