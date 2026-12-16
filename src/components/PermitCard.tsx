@@ -68,6 +68,31 @@ function SuffixTooltip({ suffix, label }: { suffix: string; label: string }) {
   );
 }
 
+/**
+ * Permit History tag (stories 14 and 20). DOB has two statuses:
+ *   Permit Issued past its expiry -> "Expired": yellow with a clock. DOB
+ *     never recorded the work as closed out, so it's worth asking about.
+ *   Signed-off -> green with a check: closed out properly.
+ * Anything else DOB may add later shows as-is in neutral gray. Filled icons
+ * for legibility at tag size; hidden from screen readers (the label says it).
+ */
+function StatusTag({ status }: { status: string }) {
+  const expired = status === 'Permit Issued' || !status;
+  const signedOff = status === 'Signed-off';
+  const variant = expired ? 'expired' : signedOff ? 'signed-off' : 'other';
+  const icon = expired ? 'schedule' : signedOff ? 'check_circle' : null;
+  return (
+    <span className={`cp-permit-badge cp-permit-badge--${variant}`}>
+      {icon && (
+        <span className="material-symbols-outlined cp-permit-badge-icon" aria-hidden="true">
+          {icon}
+        </span>
+      )}
+      {expired ? 'Expired' : status}
+    </span>
+  );
+}
+
 function formatDate(iso: string): string {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -107,14 +132,7 @@ export default function PermitCard({ permit, expandable = false, onExpand }: Per
           {/* Title and tag flow together, so a long title wraps with its tag. */}
           <span className="cp-permit-title">
             <span className="cp-permit-category">{title}</span>
-            {!permit.isActive && (
-              // Permit History: say why it isn't active (stories 14, 20).
-              <span className="cp-permit-badge cp-permit-badge--inactive">
-                {permit.permitStatus === 'Permit Issued' || !permit.permitStatus
-                  ? 'Expired'
-                  : permit.permitStatus}
-              </span>
-            )}
+            {!permit.isActive && <StatusTag status={permit.permitStatus} />}
           </span>
           {expandable && (
             <button

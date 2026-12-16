@@ -875,9 +875,28 @@ ul {
   margin-left: 8px;
 }
 
-.cp-permit-badge--inactive {
-  color: #5f6368;
-  background: #f1f3f4;
+/* History tags (story 20): yellow = expired without sign-off, worth asking
+   about; green = signed off. Dark text on both. Red stays unused. */
+.cp-permit-badge--expired {
+  color: #202124;
+  background: #fdd663;
+}
+
+.cp-permit-badge--signed-off {
+  color: #0d652d;
+  background: #ceead6;
+}
+
+.cp-permit-badge--other {
+  color: #3c4043;
+  background: #ffffff;
+}
+
+.cp-permit-badge-icon {
+  font-size: 14px;
+  margin: 0 3px 0 -3px;
+  vertical-align: -3px;
+  font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 20;
 }
 
 .cp-permit-field {

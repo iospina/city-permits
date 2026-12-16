@@ -36,12 +36,14 @@ describe('Permit card tags (story 14)', () => {
 
   it('an expired Permit Issued permit says Expired', () => {
     render(<PermitCard permit={base} />);
-    expect(badge()!.textContent).toBe('Expired');
-    expect(badge()!.classList.contains('cp-permit-badge--inactive')).toBe(true);
+    expect(badge()!.textContent).toBe('scheduleExpired'); // icon ligature + label
+    expect(badge()!.classList.contains('cp-permit-badge--expired')).toBe(true);
+    expect(badge()!.querySelector('.cp-permit-badge-icon')!.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('other inactive permits show their DOB status', () => {
     render(<PermitCard permit={{ ...base, permitStatus: 'Signed-off' }} />);
-    expect(badge()!.textContent).toBe('Signed-off');
+    expect(badge()!.textContent).toBe('check_circleSigned-off');
+    expect(badge()!.classList.contains('cp-permit-badge--signed-off')).toBe(true);
   });
 });

@@ -52,7 +52,7 @@ describe('Permit card header (story 20)', () => {
     render(<PermitCard permit={expired} expandable />);
     const title = document.querySelector('.cp-permit-title')!;
     expect(title.children[0].textContent).toBe('Sprinklers');
-    expect(title.children[1].textContent).toBe('Expired');
+    expect(title.children[1].textContent).toBe('scheduleExpired');
     // The chevron is outside the title flow, last in the row.
     const header = document.querySelector('.cp-permit-header')!;
     expect(header.lastElementChild).toBe(chevron());
