@@ -667,6 +667,11 @@ ul {
   color: var(--cp-accent-text);
 }
 
+/* Research invite: filled icon, like the other filled icons on the sheet. */
+.cp-research-invite .cp-alerts-prompt-icon {
+  font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
 .cp-alerts-prompt-title {
   font-size: 15px;
   font-weight: 500;
