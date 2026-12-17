@@ -545,10 +545,16 @@ ul {
   font-weight: 600;
 }
 
-.cp-saved-remove {
+/* Row bookmark: filled when saved, empty once unsaved (row stays until the
+   list closes, so a second tap undoes it). Same colors as the sheet's Save. */
+.cp-saved-toggle {
   flex-shrink: 0;
   width: 44px;
   height: 44px;
+}
+
+.cp-saved-toggle--on {
+  color: var(--cp-saved-ui);
 }
 
 .cp-saved-empty {

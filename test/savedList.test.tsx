@@ -112,7 +112,7 @@ describe('SavedList', () => {
   const resolve = async (bbl: string) => ({ status: 'ok' as const, parcel: groupRowsIntoParcels(ROWS[bbl])[0] });
 
   it('explains how to save when the list is empty', () => {
-    render(<SavedList savedIds={[]} resolveParcel={resolve} onOpenParcel={() => {}} onRemove={() => {}} onClose={() => {}} />);
+    render(<SavedList savedIds={[]} resolveParcel={resolve} onOpenParcel={() => {}} onToggleSaved={() => {}} onClose={() => {}} />);
     expect(screen.getByText(/Buildings you save appear here/)).toBeTruthy();
     expect(screen.getByText(/tap Save/)).toBeTruthy();
   });
@@ -121,8 +121,8 @@ describe('SavedList', () => {
     localStorage.setItem(SEEN_PREFIX + A, '2026-11-01');
     localStorage.setItem(SEEN_PREFIX + B, '2026-11-01');
     const onOpen = vi.fn();
-    const onRemove = vi.fn();
-    render(<SavedList savedIds={[B, A]} resolveParcel={resolve} onOpenParcel={onOpen} onRemove={onRemove} onClose={() => {}} />);
+    const onToggle = vi.fn();
+    render(<SavedList savedIds={[B, A]} resolveParcel={resolve} onOpenParcel={onOpen} onToggleSaved={onToggle} onClose={() => {}} />);
     await waitFor(() => expect(screen.getByText('100 West 20th St')).toBeTruthy());
     const rows = [...document.querySelectorAll('.cp-saved-row')];
     expect(rows.map((r) => r.querySelector('.cp-saved-row-title')?.textContent)).toEqual(['200 West 20th St', '100 West 20th St']);
@@ -135,11 +135,11 @@ describe('SavedList', () => {
     fireEvent.click(within(rows[1] as HTMLElement).getByText('100 West 20th St'));
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ bbl: A }), 1);
     fireEvent.click(screen.getByLabelText('Remove 200 West 20th St from saved'));
-    expect(onRemove).toHaveBeenCalledWith(B);
+    expect(onToggle).toHaveBeenCalledWith(B, false);
   });
 
   it('a building saved before the list existed starts with no new tag', async () => {
-    render(<SavedList savedIds={[A]} resolveParcel={resolve} onOpenParcel={() => {}} onRemove={() => {}} onClose={() => {}} />);
+    render(<SavedList savedIds={[A]} resolveParcel={resolve} onOpenParcel={() => {}} onToggleSaved={() => {}} onClose={() => {}} />);
     await waitFor(() => expect(screen.getByText('2 active permits')).toBeTruthy());
     expect(document.querySelector('.cp-saved-new')).toBeNull();
     expect(localStorage.getItem(SEEN_PREFIX + A)).toBe('2026-11-25');
@@ -177,21 +177,39 @@ describe('Saved list in the app', () => {
     expect(screen.queryByText('1 new')).toBeNull();
   });
 
-  it('removing a building takes it off the list and its sheet says Save again', async () => {
-    save(A, '2026-12-10T10:00:00Z', '2026-11-25');
+  it('unsaving from the list empties the bookmark, keeps the row until close, and can be undone', async () => {
+    save(A, '2026-12-10T10:00:00Z', '2026-11-01');
     save(B, '2026-12-01T10:00:00Z', '2026-11-01');
     render(<App />);
     fireEvent.click(screen.getByLabelText('Saved buildings, 2'));
-    await waitFor(() => expect(screen.getByText('200 West 20th St')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('1 new')).toBeTruthy());
 
     fireEvent.click(screen.getByLabelText('Remove 100 West 20th St from saved'));
-    expect(screen.queryByText('100 West 20th St')).toBeNull();
+    // Row stays, bookmark empty, storage cleared, count down.
+    expect(screen.getByText('100 West 20th St')).toBeTruthy();
+    const toggle = screen.getByLabelText('Save 100 West 20th St');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
     expect(localStorage.getItem(`cp_saved_${A}`)).toBeNull();
     expect(localStorage.getItem(SAVED_AT_PREFIX + A)).toBeNull();
-    expect(screen.getByLabelText('Saved buildings, 1')).toBeTruthy();
+    expect(calls(AnalyticsEvents.PARCEL_BOOKMARK_REMOVED).at(-1)?.[1]).toMatchObject({ bbl: A, source: 'saved_list' });
 
-    // Open A by its link: its sheet offers Save, not Saved.
-    cleanup();
+    // Undo: saved again, with the same "new" baseline.
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText('Remove 100 West 20th St from saved').getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem(`cp_saved_${A}`)).toBe('true');
+    expect(localStorage.getItem(SEEN_PREFIX + A)).toBe('2026-11-01');
+
+    // Unsave B, close and reopen: B is gone.
+    fireEvent.click(screen.getByLabelText('Remove 200 West 20th St from saved'));
+    expect(screen.getByText('200 West 20th St')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Close'));
+    fireEvent.click(screen.getByLabelText('Saved buildings, 1'));
+    await waitFor(() => expect(screen.getByText('100 West 20th St')).toBeTruthy());
+    expect(screen.queryByText('200 West 20th St')).toBeNull();
+    expect(screen.getByText('1 new')).toBeTruthy();
+  });
+
+  it("an unsaved building's sheet says Save again", async () => {
     window.history.replaceState(null, '', `/parcel/${A}`);
     render(<App />);
     await waitFor(() => expect(document.querySelector('[data-cp-bookmark]')).toBeTruthy());
