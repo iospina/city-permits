@@ -34,20 +34,22 @@ const row = (label: string) =>
   )!;
 
 describe('Permit status in the Work Status row (stories 14, 20, 21)', () => {
-  it('active permits: plain "Permit Issued", no tag, no Expired note', () => {
+  it('active permits: plain "Permit Issued", no tag, no Expired tag', () => {
     render(<PermitCard permit={{ ...base, isActive: true }} />);
     expect(badge()).toBeNull();
     expect(row('Work Status').querySelector('.cp-permit-value')!.textContent).toBe('Permit Issued');
-    expect(document.querySelector('.cp-permit-expired-note')).toBeNull();
+    expect(document.querySelector('.cp-permit-expired-tag')).toBeNull();
   });
 
-  it('expired: yellow tag with a clock reading DOB\'s "Permit Issued", and "· Expired" after the date', () => {
+  it('expired: plain "Permit Issued", and a yellow Expired tag with a clock after the date', () => {
     render(<PermitCard permit={base} />);
-    const tag = row('Work Status').querySelector('.cp-permit-badge')!;
-    expect(tag.textContent).toBe('schedulePermit Issued'); // icon ligature + label
+    expect(row('Work Status').querySelector('.cp-permit-badge')).toBeNull();
+    expect(row('Work Status').querySelector('.cp-permit-value')!.textContent).toBe('Permit Issued');
+    const tag = row('Expires').querySelector('.cp-permit-badge')!;
+    expect(tag.textContent).toBe('scheduleExpired'); // icon ligature + label
     expect(tag.classList.contains('cp-permit-badge--expired')).toBe(true);
     expect(tag.querySelector('.cp-permit-badge-icon')!.getAttribute('aria-hidden')).toBe('true');
-    expect(row('Expires').querySelector('.cp-permit-value')!.textContent).toBe('Dec 14, 2026 · Expired');
+    expect(row('Expires').querySelector('.cp-permit-value')!.textContent).toBe('Dec 14, 2026scheduleExpired');
   });
 
   it('signed-off: green tag with a check, no Expired note', () => {
@@ -55,7 +57,7 @@ describe('Permit status in the Work Status row (stories 14, 20, 21)', () => {
     const tag = row('Work Status').querySelector('.cp-permit-badge')!;
     expect(tag.textContent).toBe('check_circleSigned-off');
     expect(tag.classList.contains('cp-permit-badge--signed-off')).toBe(true);
-    expect(document.querySelector('.cp-permit-expired-note')).toBeNull();
+    expect(document.querySelector('.cp-permit-expired-tag')).toBeNull();
   });
 
   it('no tag next to the title', () => {

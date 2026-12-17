@@ -71,9 +71,10 @@ function SuffixTooltip({ suffix, label }: { suffix: string; label: string }) {
 /**
  * History status (stories 14, 20, 21). Shown once, in the Work Status row, in
  * DOB's own words. DOB has two statuses:
- *   Permit Issued past its expiry: yellow tag with a clock. DOB never recorded
- *     the work as closed out, so it's worth asking about. The Expires row adds
- *     "· Expired" so the color is explained in words.
+ *   Permit Issued past its expiry: "Permit Issued" in plain text, as for
+ *     active permits; the Expires row carries a yellow "Expired" tag with a
+ *     clock after the date (December 17). DOB never recorded the work as
+ *     closed out, so it's worth asking about.
  *   Signed-off: green tag with a check, closed out properly.
  * Anything else DOB may add later shows as-is in neutral. Filled icons for
  * legibility at tag size; hidden from screen readers (the text says it).
@@ -161,7 +162,10 @@ export default function PermitCard({ permit, expandable = false, onExpand }: Per
         <div className="cp-permit-field">
           <span className="cp-permit-label">Work Status</span>
           <span className="cp-permit-value">
-            {!permit.isActive && permit.permitStatus ? (
+            {/* Expired permits read "Permit Issued" as plain text, like
+                active ones; the Expired tag goes on the Expires row. Other
+                past statuses (Signed-off) keep their tag here. */}
+            {!permit.isActive && permit.permitStatus && !expiredUnsigned ? (
               <StatusTag status={permit.permitStatus} />
             ) : (
               permit.permitStatus || '—'
@@ -176,7 +180,14 @@ export default function PermitCard({ permit, expandable = false, onExpand }: Per
           <span className="cp-permit-label">Expires</span>
           <span className="cp-permit-value">
             {formatDate(permit.expiredDate)}
-            {expiredUnsigned && <span className="cp-permit-expired-note"> · Expired</span>}
+            {expiredUnsigned && (
+              <span className="cp-permit-badge cp-permit-badge--expired cp-permit-expired-tag">
+                <span className="material-symbols-outlined cp-permit-badge-icon" aria-hidden="true">
+                  schedule
+                </span>
+                Expired
+              </span>
+            )}
           </span>
         </div>
         <div className="cp-permit-field">
