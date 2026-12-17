@@ -9,12 +9,14 @@
 // BBL has none, the shared lookup falls back to
 // DOB NOW live so a parcel whose permits all expired still shows its
 // history (same data the server-rendered /parcel/{bbl} page uses).
+// ?older=1 returns only the permits older than the table's 2-year window,
+// read live from DOB (story 23); 503 if DOB fails.
 // Empty array for an unknown or invalid BBL. 503 when the DOB NOW lookup
 // fails, so the client can tell an outage from an unknown BBL.
 // ---------------------------------------------------------------------------
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { lookupParcelRows } from '../../lib/parcelData.js';
+import { fetchOlderDobRows, isValidBbl, lookupParcelRows } from '../../lib/parcelData.js';
 
 export default async function handler(
   req: VercelRequest,
@@ -23,6 +25,21 @@ export default async function handler(
   const bbl = String(req.query.bbl ?? '').trim();
   if (!bbl) {
     return res.status(400).json({ error: 'Missing bbl parameter' });
+  }
+
+  // ?older=1 (story 23): permits from before the table's 2-year window,
+  // read live from DOB, for the sheet to show under the table's history.
+  if (req.query.older === '1') {
+    if (!isValidBbl(bbl)) return res.status(200).json([]);
+    try {
+      const rows = await fetchOlderDobRows(bbl);
+      res.setHeader('Cache-Control', 'public, s-maxage=21600, stale-while-revalidate=86400');
+      return res.status(200).json(rows);
+    } catch (err) {
+      console.error('[parcels/bbl] older history lookup failed for', bbl, err);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(503).json({ error: 'Older permit history lookup failed' });
+    }
   }
 
   const result = await lookupParcelRows(bbl);

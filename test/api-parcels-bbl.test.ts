@@ -2,17 +2,22 @@
 import { describe, expect, it, vi } from 'vitest';
 
 const lookup = vi.fn();
-vi.mock('../lib/parcelData.js', () => ({ lookupParcelRows: (b: string) => lookup(b) }));
+const older = vi.fn();
+vi.mock('../lib/parcelData.js', () => ({
+  lookupParcelRows: (b: string) => lookup(b),
+  fetchOlderDobRows: (b: string) => older(b),
+  isValidBbl: (b: string) => /^[1-5]\d{9}$/.test(b),
+}));
 const { default: handler } = await import('../api/parcels/[bbl]');
 
-function call(bbl: string) {
+function call(bbl: string, extra: Record<string, string> = {}) {
   const res: { statusCode?: number; body?: unknown; headers: Record<string, string> } = { headers: {} };
   const r = {
     setHeader: (k: string, v: string) => { res.headers[k.toLowerCase()] = v; return r; },
     status: (c: number) => { res.statusCode = c; return r; },
     json: (b: unknown) => { res.body = b; return r; },
   };
-  return handler({ query: { bbl } } as never, r as never).then(() => res);
+  return handler({ query: { bbl, ...extra } } as never, r as never).then(() => res);
 }
 
 describe('/api/parcels/{bbl} (story 17)', () => {
@@ -42,5 +47,22 @@ describe('/api/parcels/{bbl} (story 17)', () => {
     const res = await call('3000000000');
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual([]);
+  });
+
+  it('?older=1 returns the DOB permits older than the table window (story 23)', async () => {
+    lookup.mockClear();
+    older.mockResolvedValueOnce([{ bbl: '1000070035', work_permit: 'A1' }]);
+    const res = await call('1000070035', { older: '1' });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual([{ bbl: '1000070035', work_permit: 'A1' }]);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it('?older=1 is a 503, never cached, when DOB fails', async () => {
+    older.mockRejectedValueOnce(new Error('DOB NOW 503'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await call('1000070035', { older: '1' });
+    expect(res.statusCode).toBe(503);
+    expect(res.headers['cache-control']).toBe('no-store');
   });
 });

@@ -19,7 +19,7 @@
 // ---------------------------------------------------------------------------
 
 import { sql } from './db.js';
-import { inHistoryWindow } from './historyWindow.js';
+import { historyWindowStart, inHistoryWindow } from './historyWindow.js';
 import { nycToday } from './nycDate.js';
 import { isPermitActive } from '../src/services/permitStatus.js';
 import type { RawPermitRow } from '../src/types/index.js';
@@ -38,6 +38,15 @@ export type ParcelLookup =
   | { kind: 'none' }
   | { kind: 'invalid' }
   | { kind: 'error'; reason: string };
+
+/**
+ * Permits older than the table's 2-year window, read live from DOB, shown
+ * under the table's history on the sheet (story 23). Throws on failure; the
+ * page then shows the table's 2 years and stays indexed.
+ */
+export async function fetchOlderDobRows(bbl: string, now: Date = new Date()): Promise<RawPermitRow[]> {
+  return fetchDobRowsForBbl(bbl, historyWindowStart(nycToday(now)));
+}
 
 /** Table rows for one BBL: active if any permit is active today, else recent. */
 export function classifyDbRows(rows: RawPermitRow[], now: Date = new Date()): 'active' | 'recent' {
@@ -75,6 +84,9 @@ export async function getDbRowsForBbl(bbl: string): Promise<RawPermitRow[]> {
       synced_at::text AS synced_at
     FROM permits
     WHERE bbl = ${bbl}
+    -- Most recent first, as DOB returns them. The sync loads pages in
+    -- parallel (story 23), so row ids no longer follow issue dates.
+    ORDER BY issued_date DESC NULLS LAST, id
   `;
   return rows as RawPermitRow[];
 }
@@ -93,10 +105,19 @@ export async function getStoredSummary(bbl: string): Promise<string | null> {
   }
 }
 
-/** Every DOB NOW permit for a BBL, most recent first. Throws on failure. */
-export async function fetchDobRowsForBbl(bbl: string): Promise<RawPermitRow[]> {
+/**
+ * DOB NOW permits for a BBL, most recent first. Throws on failure.
+ * `before`: only permits issued before that day, or never issued: the older
+ * history the permits table doesn't hold (story 23).
+ */
+export async function fetchDobRowsForBbl(bbl: string, before?: string): Promise<RawPermitRow[]> {
+  if (!isValidBbl(bbl)) throw new Error(`Invalid BBL ${bbl}`);
+  if (before !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(before)) throw new Error(`Invalid date ${before}`);
   const url = new URL(DOB_NOW_URL);
-  url.searchParams.set('$where', `bbl='${bbl}'`);
+  url.searchParams.set(
+    '$where',
+    before ? `bbl='${bbl}' AND (issued_date < '${before}' OR issued_date IS NULL)` : `bbl='${bbl}'`,
+  );
   url.searchParams.set('$order', 'issued_date DESC');
   url.searchParams.set('$limit', String(DOB_HISTORY_LIMIT));
 

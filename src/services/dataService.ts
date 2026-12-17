@@ -68,3 +68,16 @@ export async function fetchPermitRowsForBbl(bbl: string): Promise<RawPermitRow[]
 
   return (await response.json()) as RawPermitRow[];
 }
+
+/**
+ * Story 23: permits from before the table's 2-year window, read live from
+ * DOB by the server. Throws on failure; the sheet then shows what it has.
+ */
+export async function fetchOlderPermitRows(bbl: string): Promise<RawPermitRow[]> {
+  const url = `${PARCELS_ENDPOINT}/${encodeURIComponent(bbl)}?older=1`;
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch older permits for BBL ${bbl}: ${response.status} ${response.statusText}`);
+  }
+  return (await response.json()) as RawPermitRow[];
+}
