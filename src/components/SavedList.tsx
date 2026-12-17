@@ -13,6 +13,7 @@ import { formatBorough, formatStreetAddress } from '../utils/formatters';
 import { findVenueAliasByBbl } from '../services/venueAliases';
 import { countNewPermits, markSeen, readSeen } from '../services/savedMeta';
 import { isPermitActive } from '../services/permitStatus';
+import { useFitHeight } from '../hooks/useFitHeight';
 
 type RowState =
   | { status: 'loading' }
@@ -86,6 +87,7 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onDel
   }, [rowIds, load]);
 
   const sheetRef = useRef<HTMLDivElement>(null);
+  useFitHeight(sheetRef); // desktop panel fits its content (story 24)
   const [scrolled, setScrolled] = useState(false);
 
   // "Delete from Places?" confirmation, anchored to the row's bookmark.

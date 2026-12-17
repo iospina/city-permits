@@ -1007,17 +1007,21 @@ ul {
   }
 
   /* Sheet overlay: left-side floating panel */
+  /* Panels fit their content (story 24): the overlay no longer stretches
+     to the bottom; useFitHeight sets the panel's height, capped at the
+     window minus the 16px top and bottom margins, past which it scrolls. */
   .cp-sheet-overlay {
     top: 16px;
-    bottom: 16px;
+    bottom: auto;
     left: 16px;
     right: auto;
     width: 400px;
   }
 
   .cp-sheet {
-    height: 100%;
-    max-height: 100%;
+    height: auto;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
     border-radius: 16px;
     /* Frosted glass like the Apple Maps sidebar (story 18): a light,
        translucent fill over a strong blur that keeps the map's colors, so
@@ -1042,6 +1046,11 @@ ul {
     background: var(--cp-bar-desktop);
     -webkit-backdrop-filter: blur(30px) saturate(200%);
     backdrop-filter: blur(30px) saturate(200%);
+  }
+
+  /* Content keeps its own height so the panel can be measured to fit it. */
+  .cp-sheet-content {
+    flex: 0 0 auto;
   }
 
   /* Section dividers: slightly more transparent on glass background */

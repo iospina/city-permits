@@ -10,7 +10,8 @@
 // sheet names the parcel by its BBL.
 // ---------------------------------------------------------------------------
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useFitHeight } from '../hooks/useFitHeight';
 import { formatStreetAddress } from '../utils/formatters';
 
 const PLUTO_URL = 'https://data.cityofnewyork.us/resource/64uk-42ks.json';
@@ -38,6 +39,8 @@ interface Props {
 }
 
 export default function ParcelUnavailableSheet({ bbl, retrying, onRetry, onClose }: Props) {
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useFitHeight(sheetRef); // desktop panel fits its content (story 24)
   const [address, setAddress] = useState<string | null>(null);
 
   useEffect(() => {
@@ -60,7 +63,7 @@ export default function ParcelUnavailableSheet({ bbl, retrying, onRetry, onClose
 
   return (
     <div className="cp-sheet-overlay">
-      <div className="cp-sheet" role="region" aria-label="Parcel">
+      <div className="cp-sheet" ref={sheetRef} role="region" aria-label="Parcel">
         <div className="cp-sheet-bar">
           <div className="cp-sheet-title-row">
             <div className="cp-sheet-title-text">
