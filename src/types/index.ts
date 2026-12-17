@@ -54,6 +54,14 @@ export interface Parcel {
    */
   subAddresses: string[];
   /**
+   * Story 25: one-line summary. Set by the server render (the nightly
+   * summary) so the hydrated sheet shows the same text; otherwise the sheet
+   * computes it from the permits with the same rules.
+   */
+  summary?: string | null;
+  /** Day (YYYY-MM-DD, New York) the permits were last synced; unset when read live from DOB. */
+  dataAsOf?: string;
+  /**
    * True for a map point built from /api/parcels?bbox= (position, address,
    * active flag only; no permits). Load the full parcel with
    * loadParcelByBbl before showing it in the sheet.

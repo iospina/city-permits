@@ -25,7 +25,9 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { lookupParcelRows, type ParcelLookup } from '../lib/parcelData.js';
+import { getStoredSummary, lookupParcelRows, type ParcelLookup } from '../lib/parcelData.js';
+import { summarizeParcel } from '../src/services/parcelSummary.js';
+import { nycToday } from '../lib/nycDate.js';
 import { getSiteUrl } from '../lib/site.js';
 import { findVenueAliasByBbl } from '../src/services/venueAliases.js';
 import {
@@ -287,8 +289,20 @@ async function renderParcel(req: VercelRequest, res: VercelResponse) {
   const site = getSiteUrl(requestOrigin(req, 'https'));
   const canonical = `${site}/parcel/${bbl}`;
 
-  const [result, ssr] = await Promise.all([lookupParcelRows(bbl), getSsrModule()]);
+  const [result, ssr, stored] = await Promise.all([
+    lookupParcelRows(bbl),
+    getSsrModule(),
+    getStoredSummary(bbl),
+  ]);
   const parcel = parcelFromLookup(result, ssr);
+  // Story 25: the one-line summary rides in the SSR payload so the hydrated
+  // sheet shows exactly this text. Active parcels use the nightly summary;
+  // history-only parcels (read live from DOB) are summarized now.
+  if (parcel) {
+    parcel.summary =
+      (parcel.activePermits.length > 0 ? stored : null) ?? summarizeParcel(parcel);
+    parcel.dataAsOf ??= nycToday();
+  }
 
   // Status, robots and cache by case.
   let status = 200;
@@ -310,7 +324,8 @@ async function renderParcel(req: VercelRequest, res: VercelResponse) {
 
   if (parcel) {
     const title = buildTitle(parcel);
-    const description = buildDescription(parcel);
+    // Story 25: the summary is the page's description when there is one.
+    const description = parcel.summary || buildDescription(parcel);
     const ogTitle = buildOgTitle(parcel);
     const ogImage = `${site}/api/og/${bbl}`;
 

@@ -10,7 +10,7 @@
 // The API (api/parcels.ts, api/sitemap.ts) applies the same rule in SQL.
 // ---------------------------------------------------------------------------
 
-import { nycToday } from '../../lib/nycDate';
+import { nycToday } from '../../lib/nycDate.js';
 
 /**
  * Returns true when the permit should be considered "active".

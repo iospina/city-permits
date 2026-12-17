@@ -22,6 +22,7 @@
 // ---------------------------------------------------------------------------
 
 import { getPool } from './db.js';
+import { updateSummaries, type SummariesResult } from './summaries.js';
 
 const DOB_NOW_URL = 'https://data.cityofnewyork.us/resource/rbx6-tga4.json';
 /** Rows per request. Small pages keep each download short, so a dropped
@@ -42,6 +43,8 @@ export interface SyncResult {
   rowsExpected: number;
   pagesFetched: number;
   durationMs: number;
+  /** Story 25: one-line summaries; null if that step failed (non-fatal). */
+  summaries: SummariesResult | null;
 }
 
 interface DobNowRow {
@@ -93,11 +96,22 @@ export async function runSync(): Promise<SyncResult> {
   await loadStaging(rows);
   await swapStagingIntoLive(expected);
 
+  // Story 25: refresh the one-line summaries of parcels whose permits
+  // changed. The permits are already live, so a failure here is logged and
+  // the pages fall back to summarizing at request time.
+  let summaries: SummariesResult | null = null;
+  try {
+    summaries = await updateSummaries(rows);
+  } catch (err) {
+    console.warn('[sync] summaries failed:', err);
+  }
+
   return {
     rowsSynced: rows.length,
     rowsExpected: expected,
     pagesFetched: pages,
     durationMs: Date.now() - startedAt,
+    summaries,
   };
 }
 

@@ -28,6 +28,21 @@ function safeString(val: string | undefined): string {
   return val ?? '';
 }
 
+/** Story 25: newest sync day among the rows, if they came from our table. */
+function dataAsOfFrom(rows: RawPermitRow[]): { dataAsOf?: string } {
+  let latest = '';
+  for (const r of rows) {
+    const raw = r.synced_at;
+    if (!raw) continue;
+    // Postgres text form: "2026-12-16 23:05:12.12+00"; JS wants T and +00:00.
+    const t = Date.parse(String(raw).replace(' ', 'T').replace(/([+-]\d\d)$/, '$1:00'));
+    if (Number.isNaN(t)) continue;
+    const d = new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    if (d > latest) latest = d;
+  }
+  return latest ? { dataAsOf: latest } : {};
+}
+
 /**
  * Build a display address from house number + street name.
  */
@@ -213,6 +228,7 @@ export function groupRowsIntoParcels(rows: RawPermitRow[]): Parcel[] {
       permitHistory: history,
       latestPermitSummary: deriveLatestPermitSummary(active),
       subAddresses: [...subAddrs],
+      ...dataAsOfFrom(groupRows),
     });
   }
 
