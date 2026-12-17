@@ -3,10 +3,15 @@
 // Shared parcel lookup for /parcel/{bbl} (server render) and
 // /api/parcels/{bbl} (client fetch), so both agree on what a parcel is.
 //
-// The permits table only holds ACTIVE permits (see lib/sync.ts). When a BBL
-// has no rows there, we ask DOB NOW (rbx6-tga4) live to tell apart:
-//   expired  - DOB has permits for the BBL, none active: render the parcel
-//              with its history, noindex, keep shared links working.
+// The permits table holds active permits plus every permit issued in the
+// last 2 years (story 23, see lib/sync.ts). Rows there give:
+//   active   - at least one active permit: indexed, in the sitemap.
+//   recent   - none active, but in the table: past permits from the window.
+//              Indexed and in the sitemap when one was issued in the window
+//              (isIndexable), so finished work stays in Google.
+// When a BBL has no rows there, we ask DOB NOW (rbx6-tga4) live to tell apart:
+//   expired  - DOB has older permits for the BBL, none active: render the
+//              parcel with its history, noindex, keep shared links working.
 //   none     - DOB has never had a permit for the BBL: 404.
 //   error    - DB or DOB failed: caller serves the app shell with a 200
 //              and noindex, never a 404, so an outage can't deindex pages.
@@ -14,6 +19,9 @@
 // ---------------------------------------------------------------------------
 
 import { sql } from './db.js';
+import { historyWindowStart, inHistoryWindow } from './historyWindow.js';
+import { nycToday } from './nycDate.js';
+import { isPermitActive } from '../src/services/permitStatus.js';
 import type { RawPermitRow } from '../src/types/index.js';
 
 const DOB_NOW_URL = 'https://data.cityofnewyork.us/resource/rbx6-tga4.json';
@@ -25,10 +33,39 @@ const DOB_HISTORY_LIMIT = 100;
 
 export type ParcelLookup =
   | { kind: 'active'; rows: RawPermitRow[] }
+  | { kind: 'recent'; rows: RawPermitRow[] }
   | { kind: 'expired'; rows: RawPermitRow[] }
   | { kind: 'none' }
   | { kind: 'invalid' }
   | { kind: 'error'; reason: string };
+
+/**
+ * Permits older than the table's 2-year window, read live from DOB, shown
+ * under the table's history on the sheet (story 23). Throws on failure; the
+ * page then shows the table's 2 years and stays indexed.
+ */
+export async function fetchOlderDobRows(bbl: string, now: Date = new Date()): Promise<RawPermitRow[]> {
+  return fetchDobRowsForBbl(bbl, historyWindowStart(nycToday(now)));
+}
+
+/** Table rows for one BBL: active if any permit is active today, else recent. */
+export function classifyDbRows(rows: RawPermitRow[], now: Date = new Date()): 'active' | 'recent' {
+  return rows.some((r) => isPermitActive(r.permit_status ?? '', r.expired_date, now))
+    ? 'active'
+    : 'recent';
+}
+
+/**
+ * Whether /parcel/{bbl} is indexed (story 23): it has an active permit, or a
+ * permit issued in the 2-year window. A row can outlive the window by a day
+ * (it left it after the last sync), so this checks the dates, not the kind.
+ */
+export function isIndexable(result: ParcelLookup, now: Date = new Date()): boolean {
+  if (result.kind === 'active') return true;
+  if (result.kind !== 'recent') return false;
+  const today = nycToday(now);
+  return result.rows.some((r) => inHistoryWindow(r.issued_date, today));
+}
 
 /** NYC BBL: borough digit 1-5, 5-digit block, 4-digit lot. */
 export function isValidBbl(bbl: string): boolean {
@@ -47,12 +84,15 @@ export async function getDbRowsForBbl(bbl: string): Promise<RawPermitRow[]> {
       synced_at::text AS synced_at
     FROM permits
     WHERE bbl = ${bbl}
+    -- Most recent first, as DOB returns them. The sync loads pages in
+    -- parallel (story 23), so row ids no longer follow issue dates.
+    ORDER BY issued_date DESC NULLS LAST, id
   `;
   return rows as RawPermitRow[];
 }
 
 /**
- * The nightly summary for a BBL with active permits (story 25), or null if
+ * The nightly summary for a BBL in the permits table (story 25), or null if
  * there is none yet or the table can't be read. Callers fall back to
  * summarizing the rows themselves with the same function.
  */
@@ -65,10 +105,19 @@ export async function getStoredSummary(bbl: string): Promise<string | null> {
   }
 }
 
-/** Every DOB NOW permit for a BBL, most recent first. Throws on failure. */
-export async function fetchDobRowsForBbl(bbl: string): Promise<RawPermitRow[]> {
+/**
+ * DOB NOW permits for a BBL, most recent first. Throws on failure.
+ * `before`: only permits issued before that day, or never issued: the older
+ * history the permits table doesn't hold (story 23).
+ */
+export async function fetchDobRowsForBbl(bbl: string, before?: string): Promise<RawPermitRow[]> {
+  if (!isValidBbl(bbl)) throw new Error(`Invalid BBL ${bbl}`);
+  if (before !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(before)) throw new Error(`Invalid date ${before}`);
   const url = new URL(DOB_NOW_URL);
-  url.searchParams.set('$where', `bbl='${bbl}'`);
+  url.searchParams.set(
+    '$where',
+    before ? `bbl='${bbl}' AND (issued_date < '${before}' OR issued_date IS NULL)` : `bbl='${bbl}'`,
+  );
   url.searchParams.set('$order', 'issued_date DESC');
   url.searchParams.set('$limit', String(DOB_HISTORY_LIMIT));
 
@@ -112,7 +161,7 @@ export async function lookupParcelRows(bbl: string): Promise<ParcelLookup> {
     console.error('[parcelData] db lookup failed for', bbl, err);
     return { kind: 'error', reason: 'db' };
   }
-  if (dbRows.length > 0) return { kind: 'active', rows: dbRows };
+  if (dbRows.length > 0) return { kind: classifyDbRows(dbRows), rows: dbRows };
 
   try {
     const dobRows = await fetchDobRowsForBbl(bbl);

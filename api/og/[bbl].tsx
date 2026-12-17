@@ -18,6 +18,7 @@
 
 import { ImageResponse } from '@vercel/og';
 import { neon } from '@neondatabase/serverless';
+import { nycToday } from '../../lib/nycDate.js';
 import { findVenueAliasByBbl } from '../../src/services/venueAliases.js';
 import {
   formatStreetAddress,
@@ -99,11 +100,15 @@ export default async function handler(req: Request) {
     // address, so MAX(COUNT(*)) lands on the recognizable one).
     //
     // Tie-break alphabetically on house_no/street_name for stability,
-    // then by row id for full determinism. Total permit count comes from
-    // a separate WHERE-clause-aware scalar.
+    // then by row id for full determinism. The count is of ACTIVE permits
+    // only: the table also holds 2 years of past permits (story 23).
+    const today = nycToday();
     const rows = (await sql`
       WITH bbl_permits AS (
-        SELECT house_no, street_name, borough, latitude, longitude
+        SELECT house_no, street_name, borough, latitude, longitude,
+          (permit_status = 'Permit Issued'
+            AND (expired_date IS NULL OR expired_date = ''
+                 OR LEFT(expired_date, 10) >= ${today})) AS active
         FROM permits
         WHERE bbl = ${bbl}
           AND latitude  ~ '^-?[0-9]+(\.[0-9]+)?$'
@@ -126,7 +131,7 @@ export default async function handler(req: Request) {
         p.borough,
         p.latitude,
         p.longitude,
-        (SELECT COUNT(*)::int FROM bbl_permits) AS total
+        (SELECT COUNT(*)::int FROM bbl_permits WHERE active) AS total
       FROM bbl_permits p
       JOIN winner w
         ON p.house_no = w.house_no AND p.street_name = w.street_name

@@ -6,6 +6,10 @@
 -- (RawPermitRow types are string-typed) and converts where needed; storing as
 -- TEXT keeps the sync path conversion-free and avoids parse-time bugs.
 --
+-- Contents (story 23): every active permit, plus every permit issued in the
+-- last 2 years. Readers that mean "active" filter on permit_status and
+-- expired_date themselves.
+--
 -- Sync strategy: TRUNCATE + INSERT inside a transaction once per day.
 -- No upserts. No surrogate uniqueness constraints. Reads only run during
 -- the brief moment between COMMIT-ing the new contents and the next sync.

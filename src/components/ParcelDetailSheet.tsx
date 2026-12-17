@@ -16,6 +16,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useFitHeight } from '../hooks/useFitHeight';
+import { useOlderPermits } from '../hooks/useOlderPermits';
 import type { Parcel } from '../types';
 import PermitCard from './PermitCard';
 import EmptyState from './EmptyState';
@@ -108,6 +109,12 @@ export default function ParcelDetailSheet({
     [parcel],
   );
   const summaryDate = formatSummaryDate(parcel.dataAsOf ?? nycToday());
+  // Story 23: permits older than the table's 2 years, from DOB, after open.
+  const olderPermits = useOlderPermits(parcel);
+  const history = useMemo(
+    () => (olderPermits.length ? [...parcel.permitHistory, ...olderPermits] : parcel.permitHistory),
+    [parcel.permitHistory, olderPermits],
+  );
   useEffect(() => {
     if (summaryText) track(AnalyticsEvents.SUMMARY_SHOWN, { bbl: parcel.bbl });
     // Once per parcel opened.
@@ -579,13 +586,14 @@ export default function ParcelDetailSheet({
             )}
           </div>
 
-          {/* Section 2: Permit History, only when there is history: parcels
-              whose permits all expired (live DOB NOW lookup, story 17), or
-              active parcels with a permit past its expiry day (story 14). */}
-          {parcel.permitHistory.length > 0 && (
+          {/* Section 2: Permit History, only when there is history: the
+              table's last 2 years of past permits (story 23), then older
+              ones read from DOB after the sheet opens, or a parcel's whole
+              history from DOB when nothing is in the window (story 17). */}
+          {history.length > 0 && (
             <PermitHistorySection
               key={parcel.parcelId}
-              permits={parcel.permitHistory}
+              permits={history}
               parcelId={parcel.parcelId}
               // History is the whole story when nothing is active, so it
               // opens by default there (and is in the server HTML).

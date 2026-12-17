@@ -1,14 +1,20 @@
 // ---------------------------------------------------------------------------
 // lib/sync.ts
-// Pure function that pulls all currently active permits from DOB NOW and
-// atomically replaces the contents of the `permits` table.
+// Pure function that pulls permits from DOB NOW and atomically replaces the
+// contents of the `permits` table.
 //
-// "Currently active" matches City Permits' product definition exactly:
-//   permit_status = 'Permit Issued'
-//   AND (expired_date IS NULL OR expired_date > today)
+// What the table holds (story 23): every active permit, plus every permit
+// issued in the last HISTORY_YEARS years, active or not:
+//   (permit_status = 'Permit Issued'
+//     AND (expired_date IS NULL OR expired_date >= today))
+//   OR issued_date >= today minus 2 years           (today: New York's date)
+// Readers that mean "active" filter on status and expiry themselves. Because
+// the table is rebuilt whole every night, the first sync after this change
+// loaded the two years already past (the one-time backfill).
 //
-// Pagination: 10 000 rows per request (SoQL allows 50 000). We loop with $offset
-// until we get a short page. Today's dataset is ~105 000 rows.
+// Pagination: 10 000 rows per request, FETCH_CONCURRENCY requests at a time.
+// Each page goes straight into staging, so the function never holds the
+// whole download (~340 000 rows, ~430 MB of JSON, in December 2026).
 //
 // Completeness: before fetching we ask DOB NOW how many rows match the same
 // filter. The fetched set must match that count (within a small tolerance
@@ -22,27 +28,41 @@
 // ---------------------------------------------------------------------------
 
 import { getPool } from './db.js';
-import { updateSummaries, type SummariesResult } from './summaries.js';
+import { historyWindowStart } from './historyWindow.js';
+import { nycToday } from './nycDate.js';
+import { updateSummaries, type SummariesResult, type SummaryRow } from './summaries.js';
 
 const DOB_NOW_URL = 'https://data.cityofnewyork.us/resource/rbx6-tga4.json';
 /** Rows per request. Small pages keep each download short, so a dropped
  *  connection costs one quick retry instead of a 25 MB re-download. */
 const FETCH_PAGE_SIZE = 10_000;
+/** Pages downloaded and inserted at once. One page took 2 to 7 s from DOB in
+ *  December 2026; one at a time, ~35 pages ran past the 300 s limit. */
+const FETCH_CONCURRENCY = 4;
 const INSERT_BATCH_SIZE = 500; // 500 × 26 cols = 13 000 placeholders, well under 65 535 PG limit
 /** Fetched rows may differ from DOB's count by this much (rows change mid-fetch). */
 const COUNT_TOLERANCE = 0.01;
-/** Hard floor: never swap in fewer rows than this, whatever DOB reports. */
-const MIN_ROWS = 50_000;
+/** Hard floor: never swap in fewer rows than this, whatever DOB reports.
+ *  December 2026: ~110 000 active permits, ~342 000 with the 2-year window. */
+const MIN_ROWS = 200_000;
 /** Waits before each retry of a DOB request that failed with a 5xx or a network error. */
 const RETRY_DELAYS_MS = [2_000, 8_000, 30_000];
 /** Per-request ceiling; generous for a 10K-row page on a slow link. */
 const REQUEST_TIMEOUT_MS = 90_000;
 
+export interface SyncOptions {
+  /** Load and check staging, report timings, then drop it. Live table untouched. */
+  dryRun?: boolean;
+}
+
 export interface SyncResult {
+  dryRun: boolean;
   rowsSynced: number;
   rowsExpected: number;
   pagesFetched: number;
   durationMs: number;
+  /** Time to download and load staging. */
+  loadMs: number;
   /** Story 25: one-line summaries; null if that step failed (non-fatal). */
   summaries: SummariesResult | null;
 }
@@ -85,15 +105,28 @@ const COLUMNS = [
   'approved_date', 'issued_date', 'expired_date', 'latitude', 'longitude',
 ] as const;
 
-export async function runSync(): Promise<SyncResult> {
+export async function runSync(options: SyncOptions = {}): Promise<SyncResult> {
   const startedAt = Date.now();
 
-  const where = activeWhere();
-  const expected = await countActivePermits(where);
-  const { rows, pages } = await fetchAllActivePermits(where);
+  const where = syncWhere();
+  const expected = await countPermits(where);
+  const { rows, pages } = await fetchIntoStaging(where);
+  const loadMs = Date.now() - startedAt;
   assertComplete(rows.length, expected);
 
-  await loadStaging(rows);
+  if (options.dryRun) {
+    await dropStaging();
+    return {
+      dryRun: true,
+      rowsSynced: rows.length,
+      rowsExpected: expected,
+      pagesFetched: pages,
+      durationMs: Date.now() - startedAt,
+      loadMs,
+      summaries: null,
+    };
+  }
+
   await swapStagingIntoLive(expected);
 
   // Story 25: refresh the one-line summaries of parcels whose permits
@@ -107,10 +140,12 @@ export async function runSync(): Promise<SyncResult> {
   }
 
   return {
+    dryRun: false,
     rowsSynced: rows.length,
     rowsExpected: expected,
     pagesFetched: pages,
     durationMs: Date.now() - startedAt,
+    loadMs,
     summaries,
   };
 }
@@ -119,11 +154,12 @@ export async function runSync(): Promise<SyncResult> {
 // Fetch
 // ---------------------------------------------------------------------------
 
-function activeWhere(): string {
-  const today = new Date().toISOString().slice(0, 10);
+/** Active permits, plus every permit issued in the history window (story 23). */
+export function syncWhere(today: string = nycToday()): string {
   return (
-    `permit_status='Permit Issued' AND ` +
-    `(expired_date IS NULL OR expired_date > '${today}')`
+    `(permit_status='Permit Issued' AND ` +
+    `(expired_date IS NULL OR expired_date >= '${today}')) ` +
+    `OR issued_date >= '${historyWindowStart(today)}'`
   );
 }
 
@@ -170,7 +206,7 @@ async function fetchDobJson<T>(url: URL, label: string): Promise<T> {
 }
 
 /** How many rows DOB NOW says match `where` right now. */
-async function countActivePermits(where: string): Promise<number> {
+async function countPermits(where: string): Promise<number> {
   const url = new URL(DOB_NOW_URL);
   url.searchParams.set('$select', 'count(*) AS n');
   url.searchParams.set('$where', where);
@@ -192,59 +228,102 @@ function assertComplete(fetched: number, expected: number): void {
   }
 }
 
-async function fetchAllActivePermits(
-  where: string,
-): Promise<{ rows: DobNowRow[]; pages: number }> {
-  const all: DobNowRow[] = [];
-  let offset = 0;
-  let pages = 0;
-
-  while (true) {
-    const url = new URL(DOB_NOW_URL);
-    url.searchParams.set('$limit', String(FETCH_PAGE_SIZE));
-    url.searchParams.set('$offset', String(offset));
-    url.searchParams.set('$where', where);
-    // :id breaks ties so offset paging can't skip or repeat rows that share
-    // an issued_date.
-    url.searchParams.set('$order', 'issued_date DESC, :id');
-
-    const page = await fetchDobJson<DobNowRow[]>(url, `page at offset ${offset}`);
-    if (!Array.isArray(page)) {
-      throw new Error(`DOB NOW returned a non-array page at offset ${offset}`);
-    }
-    all.push(...page);
-    pages += 1;
-
-    if (page.length < FETCH_PAGE_SIZE) break;
-    offset += FETCH_PAGE_SIZE;
-  }
-
-  return { rows: all, pages };
+/** The fields the summaries need (story 25); the rest isn't kept in memory. */
+function summaryRow(r: DobNowRow): SummaryRow {
+  return {
+    bbl: r.bbl,
+    permit_status: r.permit_status,
+    work_type: r.work_type,
+    job_description: r.job_description,
+    issued_date: r.issued_date,
+    expired_date: r.expired_date,
+    work_permit: r.work_permit,
+    tracking_number: r.tracking_number,
+  };
 }
 
-// ---------------------------------------------------------------------------
-// Load staging, then swap
-// ---------------------------------------------------------------------------
+async function fetchPage(where: string, offset: number): Promise<DobNowRow[]> {
+  const url = new URL(DOB_NOW_URL);
+  url.searchParams.set('$limit', String(FETCH_PAGE_SIZE));
+  url.searchParams.set('$offset', String(offset));
+  url.searchParams.set('$where', where);
+  // :id breaks ties so offset paging can't skip or repeat rows that share
+  // an issued_date.
+  url.searchParams.set('$order', 'issued_date DESC, :id');
+  const page = await fetchDobJson<DobNowRow[]>(url, `page at offset ${offset}`);
+  if (!Array.isArray(page)) {
+    throw new Error(`DOB NOW returned a non-array page at offset ${offset}`);
+  }
+  return page;
+}
 
 /**
  * Rebuild permits_staging with the same columns, defaults and indexes as the
- * live table, then fill it. Runs outside any transaction: nothing reads
- * staging, so a failure here leaves the live table exactly as it was.
+ * live table, then fill it page by page as pages arrive, FETCH_CONCURRENCY at
+ * a time. Runs outside any transaction: nothing reads staging, so a failure
+ * here leaves the live table exactly as it was.
  */
-async function loadStaging(rows: DobNowRow[]): Promise<void> {
+async function fetchIntoStaging(
+  where: string,
+): Promise<{ rows: SummaryRow[]; pages: number }> {
   const pool = getPool();
-  const client = await pool.connect();
-  try {
-    await client.query('DROP TABLE IF EXISTS permits_staging');
-    await client.query('CREATE TABLE permits_staging (LIKE permits INCLUDING ALL)');
+  const rows: SummaryRow[] = [];
+  let pages = 0;
+  let nextOffset = 0;
+  // Set by the first short page (the end) or by any failure.
+  let stop = false;
 
-    for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
-      const batch = rows.slice(i, i + INSERT_BATCH_SIZE);
-      const { text, values } = buildBatchInsert('permits_staging', batch);
-      await client.query(text, values);
+  try {
+    const setup = await pool.connect();
+    try {
+      await setup.query('DROP TABLE IF EXISTS permits_staging');
+      await setup.query('CREATE TABLE permits_staging (LIKE permits INCLUDING ALL)');
+    } finally {
+      setup.release();
     }
+
+    const worker = async () => {
+      const client = await pool.connect();
+      try {
+        while (!stop) {
+          // Offsets are handed out in order, so every offset before the
+          // short page has been taken by some worker when the loop stops.
+          const offset = nextOffset;
+          nextOffset += FETCH_PAGE_SIZE;
+          const page = await fetchPage(where, offset);
+          pages += 1;
+          if (page.length < FETCH_PAGE_SIZE) stop = true;
+          for (let i = 0; i < page.length; i += INSERT_BATCH_SIZE) {
+            const { text, values } = buildBatchInsert('permits_staging', page.slice(i, i + INSERT_BATCH_SIZE));
+            await client.query(text, values);
+          }
+          for (const r of page) rows.push(summaryRow(r));
+        }
+      } catch (err) {
+        stop = true;
+        throw err;
+      } finally {
+        client.release();
+      }
+    };
+
+    const results = await Promise.allSettled(
+      Array.from({ length: FETCH_CONCURRENCY }, () => worker()),
+    );
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    if (failed) throw failed.reason;
   } finally {
-    client.release();
+    await pool.end();
+  }
+
+  return { rows, pages };
+}
+
+async function dropStaging(): Promise<void> {
+  const pool = getPool();
+  try {
+    await pool.query('DROP TABLE IF EXISTS permits_staging');
+  } finally {
     await pool.end();
   }
 }
