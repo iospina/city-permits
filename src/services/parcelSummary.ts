@@ -13,7 +13,7 @@
 //   this is the only thing taken from descriptions: never stories or use.
 //   Stage: the work types of the most recently issued active permits (those
 //   issued within 14 days of the newest), leaving out site protection
-//   (sidewalk shed, fence, scaffolds), at most three.
+//   (sidewalk shed, fence, scaffolds), at most two named, the rest as "and more".
 //   Only protection permits: "Permits here are for a sidewalk shed."
 //   The date is the latest expiration among active permits. It says when
 //   permits run through, never when work will finish.
@@ -78,7 +78,7 @@ const PAST_NOUN: Record<string, string> = {
 const NB_CITATION = /\bnew\s+building\b|\bNB\s*#/i;
 
 const STAGE_WINDOW_DAYS = 14;
-const MAX_STAGE_TYPES = 3;
+const MAX_STAGE_TYPES = 2;
 
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -102,10 +102,6 @@ function daysBetween(a: string, b: string): number {
 function list(items: string[]): string {
   if (items.length <= 1) return items.join('');
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
-}
-
-function capitalize(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 function unique<T>(xs: T[]): T[] {
@@ -149,12 +145,14 @@ export function summarizeParcel(parcel: Parcel, now: Date = new Date()): string 
       .filter((p) => daysBetween(day(p.issuedDate), newest) <= STAGE_WINDOW_DAYS)
       .sort((a, b) => day(b.issuedDate).localeCompare(day(a.issuedDate)))
       .map((p) => STAGE_NOUN[p.workType] ?? p.workType.toLowerCase()),
-  ).slice(0, MAX_STAGE_TYPES);
+  );
+  const named = list(stage.slice(0, MAX_STAGE_TYPES));
+  const more = stage.length > MAX_STAGE_TYPES ? ', and more' : '';
 
   const nb = active.some((p) => NB_CITATION.test(p.jobDescription || ''));
   const opening = nb
-    ? `New building, now at the ${list(stage)} stage.`
-    : `${capitalize('work here is at the')} ${list(stage)} stage.`;
+    ? `New building, now at the ${named} stage${more}.`
+    : `Work here is at the ${named} stage${more}.`;
   return `${opening}${runs}`;
 }
 
