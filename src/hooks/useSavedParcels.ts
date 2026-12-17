@@ -12,6 +12,7 @@
 // ---------------------------------------------------------------------------
 
 import { useCallback, useState } from 'react';
+import { clearSavedMeta, markSavedAt } from '../services/savedMeta';
 
 export const SAVED_KEY_PREFIX = 'cp_saved_';
 
@@ -35,6 +36,10 @@ export function useSavedParcels() {
     try {
       if (saved) localStorage.setItem(`${SAVED_KEY_PREFIX}${parcelId}`, 'true');
       else localStorage.removeItem(`${SAVED_KEY_PREFIX}${parcelId}`);
+      // Saved buildings list (story 22): when it was saved, for the order;
+      // removing a building forgets its list data too.
+      if (saved) markSavedAt(parcelId);
+      else clearSavedMeta(parcelId);
     } catch {
       // localStorage unavailable (private mode, storage full): keep in memory.
     }

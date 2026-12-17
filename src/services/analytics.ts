@@ -121,6 +121,12 @@ export const AnalyticsEvents = {
    * page (nyc-building-reports.vercel.app) with ?address=…&src=citypermits.
    * Properties: parcelId, bbl.
    */
+  /**
+   * Saved buildings list (story 22). saved_list_opened: { count }.
+   * saved_list_item_opened: { bbl, had_new, new_count }.
+   */
+  SAVED_LIST_OPENED: 'saved_list_opened',
+  SAVED_LIST_ITEM_OPENED: 'saved_list_item_opened',
   WATCH_PROMPT_SHOWN: 'watch_prompt_shown',
   WATCH_PROMPT_YES: 'watch_prompt_yes',
   WATCH_PROMPT_DISMISSED: 'watch_prompt_dismissed',

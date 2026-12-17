@@ -40,6 +40,9 @@ import { lookupBblByLatLng } from './services/geosearch';
 import type { Bbox } from './services/dataService';
 import { setHydrating } from './services/hydration';
 import { useSavedParcels } from './hooks/useSavedParcels';
+import SavedList from './components/SavedList';
+import { markSeen, orderBySavedAt } from './services/savedMeta';
+import { track, AnalyticsEvents } from './services/analytics';
 
 /**
  * Debounce delay before turning a moveend into a bbox refetch. Long enough
@@ -280,7 +283,7 @@ type LocateState = 'idle' | 'loading' | 'denied';
  * user got here (clicked a marker / picked a search result / arrived via
  * a shared deep link).
  */
-type SheetSource = 'search' | 'map' | 'share_link';
+type SheetSource = 'search' | 'map' | 'share_link' | 'saved_list';
 
 /** Parse "/parcel/{bbl}" out of a pathname. Returns null for any other path. */
 function parseParcelBblFromPath(pathname: string): string | null {
@@ -465,6 +468,30 @@ export default function App({ initialParcel = null }: AppProps = {}) {
   // from it by the open parcel's id (see useSavedParcels).
   const { savedParcelIds, setSaved: handleBookmarkToggle } = useSavedParcels();
 
+  // ---- Saved buildings list (story 22) -------------------------------------
+  const [savedListOpen, setSavedListOpen] = useState(false);
+  const orderedSavedIds = useMemo(() => orderBySavedAt(savedParcelIds), [savedParcelIds]);
+
+  // Opening a saved building's sheet, or saving the open one, records the
+  // permits as seen, which clears its "new" tag in the list.
+  const selectedIsSaved = selectedParcel ? savedParcelIds.has(selectedParcel.parcelId) : false;
+  useEffect(() => {
+    if (selectedParcel && selectedIsSaved) markSeen(selectedParcel);
+  }, [selectedParcel, selectedIsSaved]);
+
+  const handleOpenSavedList = useCallback(() => {
+    track(AnalyticsEvents.SAVED_LIST_OPENED, { count: savedParcelIds.size });
+    setSavedListOpen(true);
+  }, [savedParcelIds]);
+
+  const handleDeleteSaved = useCallback(
+    (bbl: string) => {
+      handleBookmarkToggle(bbl, false);
+      track(AnalyticsEvents.PARCEL_BOOKMARK_REMOVED, { parcelId: bbl, bbl, source: 'saved_list' });
+    },
+    [handleBookmarkToggle],
+  );
+
   // ---- User location state --------------------------------------------------
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
 
@@ -645,13 +672,39 @@ export default function App({ initialParcel = null }: AppProps = {}) {
     [parcels, clearSearch, loadParcelByBbl],
   );
 
+  // ---- Open a building from the saved list (story 22) -----------------------
+  const handleOpenSavedParcel = useCallback(
+    (parcel: Parcel, newCount: number) => {
+      track(AnalyticsEvents.SAVED_LIST_ITEM_OPENED, {
+        bbl: parcel.bbl,
+        had_new: newCount > 0,
+        new_count: newCount,
+      });
+      setSavedListOpen(false);
+      setSelectedParcel(parcel);
+      setSheetSource('saved_list');
+      if (parcel.latitude !== 0 || parcel.longitude !== 0) {
+        const isMobile = window.innerWidth < 768;
+        mapInstanceRef.current?.flyTo({
+          center: [parcel.longitude, parcel.latitude],
+          zoom: 16,
+          padding: isMobile
+            ? { top: 60, bottom: Math.round(window.innerHeight * 0.67), left: 20, right: 20 }
+            : { top: 60, bottom: 60, left: 420, right: 60 },
+          duration: 400,
+        });
+      }
+    },
+    [setSelectedParcel],
+  );
+
   // ---- Close sheet ---------------------------------------------------------
   const handleCloseSheet = useCallback(() => {
     setSelectedParcel(null);
   }, []);
 
   return (
-    <div className={`cp-app${selectedParcel || unavailableBbl ? ' cp-app--sheet-open' : ''}`}>
+    <div className={`cp-app${selectedParcel || unavailableBbl || savedListOpen ? ' cp-app--sheet-open' : ''}`}>
       {/* Map — always behind everything */}
       <MapView
         parcels={mappableParcels}
@@ -668,7 +721,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
            Desktop: repositioned by CSS to float top-left as a search container.
                     Slides off-screen when panel is open.
       ----------------------------------------------------------------------- */}
-      <div className={`cp-bottom-bar${selectedParcel ? ' cp-bottom-bar--panel-open' : ''}`}>
+      <div className={`cp-bottom-bar${selectedParcel || savedListOpen ? ' cp-bottom-bar--panel-open' : ''}`}>
         <div className="cp-search-row">
           <SearchBar
             query={query}
@@ -678,6 +731,26 @@ export default function App({ initialParcel = null }: AppProps = {}) {
             onClear={clearSearch}
             loading={searchLoading}
           />
+          {/* Saved Places list (story 22), with the number saved */}
+          <button
+            className="cp-locate-btn cp-saved-btn"
+            onClick={handleOpenSavedList}
+            aria-label={
+              savedParcelIds.size > 0
+                ? `Saved Places, ${savedParcelIds.size}`
+                : 'Saved Places'
+            }
+            title="Saved Places"
+          >
+            <span className="material-symbols-outlined" aria-hidden="true">
+              bookmark
+            </span>
+            {savedParcelIds.size > 0 && (
+              <span className="cp-saved-count" aria-hidden="true">
+                {savedParcelIds.size}
+              </span>
+            )}
+          </button>
           <button
             className={locateBtnClass}
             onClick={handleLocate}
@@ -717,6 +790,15 @@ export default function App({ initialParcel = null }: AppProps = {}) {
           saved={savedParcelIds.has(selectedParcel.parcelId)}
           onClose={handleCloseSheet}
           onBookmarkToggle={handleBookmarkToggle}
+        />
+      )}
+      {!selectedParcel && savedListOpen && (
+        <SavedList
+          savedIds={orderedSavedIds}
+          resolveParcel={resolveParcelByBbl}
+          onOpenParcel={handleOpenSavedParcel}
+          onDelete={handleDeleteSaved}
+          onClose={() => setSavedListOpen(false)}
         />
       )}
       {!selectedParcel && unavailableBbl && (

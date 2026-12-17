@@ -52,7 +52,7 @@ function carryInternalOptOut(link: HTMLAnchorElement): void {
   link.href = url.toString();
 }
 
-export type ParcelSheetEntrySource = 'search' | 'map' | 'share_link' | 'direct';
+export type ParcelSheetEntrySource = 'search' | 'map' | 'share_link' | 'direct' | 'saved_list';
 
 interface ParcelDetailSheetProps {
   parcel: Parcel;
@@ -402,7 +402,7 @@ export default function ParcelDetailSheet({
                     : "'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20",
                 }}
               >
-                bookmark
+                {saved ? 'bookmark_check' : 'bookmark'}
               </span>
               {saved ? 'Saved' : 'Save'}
             </button>
