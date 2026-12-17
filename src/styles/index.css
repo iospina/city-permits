@@ -553,7 +553,7 @@ ul {
   height: 44px;
 }
 
-.cp-saved-toggle--on {
+.cp-icon-btn.cp-saved-toggle--on {
   color: var(--cp-saved-ui);
 }
 
