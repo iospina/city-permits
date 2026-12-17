@@ -171,3 +171,41 @@ export function permitsFingerprint(parcel: Parcel): string {
     .sort()
     .join('\n');
 }
+
+// ---------------------------------------------------------------------------
+// Emphasis: the parts of a summary set in medium on the sheet. Works on the
+// finished text, so stored summaries and computed ones read the same.
+// Medium: "New building", the kinds of work, and the dates. Articles and
+// "and other stages" stay regular.
+// ---------------------------------------------------------------------------
+
+export type SummaryPart = { text: string; em: boolean };
+
+const EMPHASIS_TERMS = [
+  ...new Set(
+    [...Object.values(STAGE_NOUN), ...Object.values(PAST_NOUN), ...Object.values(PROTECTION)].map((t) =>
+      t.replace(/^(a|an) /, ''),
+    ),
+  ),
+  'New building',
+].sort((a, b) => b.length - a.length);
+
+const EMPHASIS = new RegExp(
+  `(?<![\\w])(${[
+    `(?:${MONTHS.join('|')}) \\d{4}`,
+    ...EMPHASIS_TERMS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+  ].join('|')})(?![\\w])`,
+  'g',
+);
+
+export function summaryParts(summary: string): SummaryPart[] {
+  const parts: SummaryPart[] = [];
+  let last = 0;
+  for (const m of summary.matchAll(EMPHASIS)) {
+    if (m.index! > last) parts.push({ text: summary.slice(last, m.index), em: false });
+    parts.push({ text: m[0], em: true });
+    last = m.index! + m[0].length;
+  }
+  if (last < summary.length) parts.push({ text: summary.slice(last), em: false });
+  return parts;
+}

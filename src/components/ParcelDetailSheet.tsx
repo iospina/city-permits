@@ -25,7 +25,7 @@ import { track, AnalyticsEvents, distinctId } from '../services/analytics';
 import { isInternalDevice } from '../services/internalOptOut';
 import { findVenueAliasByBbl } from '../services/venueAliases';
 import { formatStreetAddress, formatBorough } from '../utils/formatters';
-import { summarizeParcel } from '../services/parcelSummary';
+import { summarizeParcel, summaryParts } from '../services/parcelSummary';
 import { nycToday } from '../../lib/nycDate';
 import {
   RESEARCH_FORM_URL,
@@ -487,7 +487,17 @@ export default function ParcelDetailSheet({
               review-summary pattern: soft gradient, text, source line). */}
           {summaryText && (
             <div className="cp-summary-card">
-              <p className="cp-summary-text">{summaryText}</p>
+              <p className="cp-summary-text">
+                {summaryParts(summaryText).map((part, i) =>
+                  part.em ? (
+                    <span key={i} className="cp-summary-em">
+                      {part.text}
+                    </span>
+                  ) : (
+                    <Fragment key={i}>{part.text}</Fragment>
+                  ),
+                )}
+              </p>
               <p className="cp-summary-source">
                 Summarized from DOB permits · Updated {summaryDate}
               </p>

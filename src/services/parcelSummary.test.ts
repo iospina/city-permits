@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { groupRowsIntoParcels } from './parcelGrouping';
-import { permitsFingerprint, summarizeParcel } from './parcelSummary';
+import { permitsFingerprint, summarizeParcel, summaryParts } from './parcelSummary';
 import { EXPIRED_ONLY_ROWS } from '../test/expiredFixtures';
 import type { RawPermitRow } from '../types';
 
@@ -69,5 +69,31 @@ describe('parcel summary (story 25)', () => {
     expect(permitsFingerprint(reversed)).toBe(permitsFingerprint(p));
     const changed = { ...p, activePermits: p.activePermits.map((x, i) => (i === 0 ? { ...x, expiredDate: '2028-01-01' } : x)) };
     expect(permitsFingerprint(changed)).not.toBe(permitsFingerprint(p));
+  });
+});
+
+describe('summaryParts', () => {
+  const em = (t: string) => summaryParts(t).filter((p) => p.em).map((p) => p.text);
+
+  it('sets the kinds of work and the date in medium, not "and other stages"', () => {
+    expect(em('Work here is at the general construction, mechanical and other stages. Permits run through November 2027.'))
+      .toEqual(['general construction', 'mechanical', 'November 2027']);
+  });
+
+  it('sets "New building" in medium', () => {
+    expect(em('New building, now at the plumbing and sprinkler stage. Permits run through May 2027.'))
+      .toEqual(['New building', 'plumbing', 'sprinkler', 'May 2027']);
+  });
+
+  it('past-only and protection sentences: the noun without its article', () => {
+    expect(em('The most recent permit here, for mechanical systems, ran through November 2026.'))
+      .toEqual(['mechanical systems', 'November 2026']);
+    expect(em('Permits here are for a sidewalk shed. The permit runs through March 2027.'))
+      .toEqual(['sidewalk shed', 'March 2027']);
+  });
+
+  it('keeps every character of the text', () => {
+    const t = 'New building, now at the plumbing and sprinkler stage. Permits run through May 2027.';
+    expect(summaryParts(t).map((p) => p.text).join('')).toBe(t);
   });
 });

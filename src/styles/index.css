@@ -1096,6 +1096,11 @@ ul {
   color: var(--cp-text);
 }
 
+/* Kinds of work, "New building" and dates in medium (story 25 follow-up). */
+.cp-summary-em {
+  font-weight: 500;
+}
+
 .cp-summary-source {
   margin: 6px 0 0;
   font-size: 13px;
