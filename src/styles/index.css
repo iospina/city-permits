@@ -1084,7 +1084,8 @@ ul {
    top to bottom over the card's height. Same radius as the sheet's cards.
    Contrast: text 11.3:1 light / 10.2:1 dark; source line 5.8:1 / 5.7:1. */
 .cp-summary-card {
-  margin: 4px 16px 12px;
+  /* 12px above: the same gap as between the action buttons and the line. */
+  margin: 12px 16px;
   padding: 14px 16px;
   border-radius: 12px;
   background: linear-gradient(var(--cp-summary-from), var(--cp-summary-to));
