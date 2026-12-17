@@ -15,6 +15,7 @@
 // ---------------------------------------------------------------------------
 
 import { Fragment, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useFitHeight } from '../hooks/useFitHeight';
 import type { Parcel } from '../types';
 import PermitCard from './PermitCard';
 import EmptyState from './EmptyState';
@@ -340,6 +341,7 @@ export default function ParcelDetailSheet({
 
   // ---- Scroll: frosted title bar once content is beneath it (story 15) ----
   const sheetRef = useRef<HTMLDivElement>(null);
+  useFitHeight(sheetRef); // desktop panel fits its content (story 24)
   const [scrolled, setScrolled] = useState(false);
   const handleSheetScroll = () => {
     const top = sheetRef.current?.scrollTop ?? 0;
