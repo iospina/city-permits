@@ -11,12 +11,12 @@ import type { Parcel } from '../types';
 import type { ParcelResolution } from '../hooks/useParcels';
 import { formatBorough, formatStreetAddress } from '../utils/formatters';
 import { findVenueAliasByBbl } from '../services/venueAliases';
-import { countNewPermits, latestIssuedDay, markSeen, readSeen, writeSeen } from '../services/savedMeta';
+import { countNewPermits, markSeen, readSeen } from '../services/savedMeta';
 import { isPermitActive } from '../services/permitStatus';
 
 type RowState =
   | { status: 'loading' }
-  | { status: 'ok'; parcel: Parcel; newCount: number; seen: string }
+  | { status: 'ok'; parcel: Parcel; newCount: number }
   | { status: 'error' };
 
 interface SavedListProps {
@@ -24,8 +24,8 @@ interface SavedListProps {
   savedIds: string[];
   resolveParcel: (bbl: string) => Promise<ParcelResolution>;
   onOpenParcel: (parcel: Parcel, newCount: number) => void;
-  /** Save or unsave from the row's bookmark (Google Maps pattern). */
-  onToggleSaved: (bbl: string, saved: boolean) => void;
+  /** Unsaves a place, after "Delete from Places?" is confirmed. */
+  onDelete: (bbl: string) => void;
   onClose: () => void;
 }
 
@@ -45,12 +45,10 @@ function contextLine(parcel: Parcel): string {
   return [parcel.nta, parcel.borough].filter(Boolean).map((s) => formatBorough(s)).join(', ');
 }
 
-export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onToggleSaved, onClose }: SavedListProps) {
-  // The rows are the buildings saved when the list opened. Unsaving one
-  // empties its bookmark but keeps the row until the list closes, so a
-  // second tap undoes it (Google Maps pattern).
-  const [rowIds] = useState(savedIds);
-  const savedNow = new Set(savedIds);
+export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onDelete, onClose }: SavedListProps) {
+  // The rows are the places saved when the list opened. Deleting one (after
+  // confirming) takes its row out right away, like Apple Maps.
+  const [rowIds, setRowIds] = useState(savedIds);
   const [rows, setRows] = useState<Record<string, RowState>>({});
 
   // Load each saved place once per opening of the list. A row that failed
@@ -73,7 +71,6 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onTog
             status: 'ok',
             parcel: res.parcel,
             newCount: countNewPermits(res.parcel, seen),
-            seen: seen ?? latestIssuedDay(res.parcel),
           },
         }));
       });
@@ -150,7 +147,6 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onTog
                 const title = rowTitle(bbl, parcel);
                 const newCount = row.status === 'ok' ? row.newCount : 0;
                 const active = parcel ? activeCount(parcel) : 0;
-                const isSaved = savedNow.has(bbl);
                 return (
                   <li key={bbl} className="cp-saved-row">
                     <button
@@ -177,33 +173,22 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onTog
                       </span>
                     </button>
                     <button
-                      className={`cp-icon-btn cp-saved-toggle${isSaved ? ' cp-saved-toggle--on' : ''}`}
-                      aria-pressed={isSaved}
-                      aria-haspopup={isSaved ? 'dialog' : undefined}
-                      aria-label={isSaved ? `Delete ${title} from Places` : `Save ${title}`}
-                      title={isSaved ? 'Delete from Places' : 'Save'}
+                      className="cp-icon-btn cp-saved-toggle cp-saved-toggle--on"
+                      aria-haspopup="dialog"
+                      aria-label={`Delete ${title} from Places`}
+                      title="Delete from Places"
                       onClick={(e) => {
-                        if (isSaved) {
-                          confirmByKeyboard.current = e.detail === 0;
-                          setConfirmBbl(bbl);
-                          return;
-                        }
-                        // Re-saving keeps the "new" baseline the row showed.
-                        if (row.status === 'ok') writeSeen(bbl, row.seen);
-                        onToggleSaved(bbl, true);
+                        confirmByKeyboard.current = e.detail === 0;
+                        setConfirmBbl(bbl);
                       }}
                     >
-                      {/* Saved: filled bookmark with a check. Unsaved: outlined bookmark. */}
+                      {/* Saved: filled bookmark with a check inside (Google Maps). */}
                       <span
                         className="material-symbols-outlined"
                         aria-hidden="true"
-                        style={{
-                          fontVariationSettings: isSaved
-                            ? "'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24"
-                            : "'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24",
-                        }}
+                        style={{ fontVariationSettings: "'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24" }}
                       >
-                        {isSaved ? 'bookmark_added' : 'bookmark'}
+                        bookmark_check
                       </span>
                     </button>
                     {confirmBbl === bbl && (
@@ -221,7 +206,8 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onTog
                             className="cp-saved-confirm-delete"
                             onClick={() => {
                               setConfirmBbl(null);
-                              onToggleSaved(bbl, false);
+                              setRowIds((ids) => ids.filter((id) => id !== bbl));
+                              onDelete(bbl);
                             }}
                           >
                             Delete

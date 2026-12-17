@@ -112,7 +112,7 @@ describe('SavedList', () => {
   const resolve = async (bbl: string) => ({ status: 'ok' as const, parcel: groupRowsIntoParcels(ROWS[bbl])[0] });
 
   it('explains how to save when the list is empty', () => {
-    render(<SavedList savedIds={[]} resolveParcel={resolve} onOpenParcel={() => {}} onToggleSaved={() => {}} onClose={() => {}} />);
+    render(<SavedList savedIds={[]} resolveParcel={resolve} onOpenParcel={() => {}} onDelete={() => {}} onClose={() => {}} />);
     expect(screen.getByText(/Places you save appear here/)).toBeTruthy();
     expect(screen.getByText(/tap Save/)).toBeTruthy();
   });
@@ -121,8 +121,8 @@ describe('SavedList', () => {
     localStorage.setItem(SEEN_PREFIX + A, '2026-11-01');
     localStorage.setItem(SEEN_PREFIX + B, '2026-11-01');
     const onOpen = vi.fn();
-    const onToggle = vi.fn();
-    render(<SavedList savedIds={[B, A]} resolveParcel={resolve} onOpenParcel={onOpen} onToggleSaved={onToggle} onClose={() => {}} />);
+    const onDelete = vi.fn();
+    render(<SavedList savedIds={[B, A]} resolveParcel={resolve} onOpenParcel={onOpen} onDelete={onDelete} onClose={() => {}} />);
     await waitFor(() => expect(screen.getByText('100 West 20th St')).toBeTruthy());
     const rows = [...document.querySelectorAll('.cp-saved-row')];
     expect(rows.map((r) => r.querySelector('.cp-saved-row-title')?.textContent)).toEqual(['200 West 20th St', '100 West 20th St']);
@@ -135,17 +135,17 @@ describe('SavedList', () => {
     fireEvent.click(within(rows[1] as HTMLElement).getByText('100 West 20th St'));
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ bbl: A }), 1);
     fireEvent.click(screen.getByLabelText('Delete 200 West 20th St from Places'));
-    expect(onToggle).not.toHaveBeenCalled();
+    expect(onDelete).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: 'Delete from Places?' })).toBeTruthy();
     fireEvent.click(screen.getByText('Delete'));
-    expect(onToggle).toHaveBeenCalledWith(B, false);
+    expect(onDelete).toHaveBeenCalledWith(B);
   });
 
   it('a place that fails to load retries when tapped', async () => {
     let fail = true;
     const flaky = async (bbl: string) =>
       fail ? { status: 'error' as const } : { status: 'ok' as const, parcel: groupRowsIntoParcels(ROWS[bbl])[0] };
-    render(<SavedList savedIds={[B]} resolveParcel={flaky} onOpenParcel={() => {}} onToggleSaved={() => {}} onClose={() => {}} />);
+    render(<SavedList savedIds={[B]} resolveParcel={flaky} onOpenParcel={() => {}} onDelete={() => {}} onClose={() => {}} />);
     await waitFor(() => expect(screen.getByText(/Couldn't load this place/)).toBeTruthy());
     fail = false;
     fireEvent.click(screen.getByText(/Couldn't load this place/));
@@ -153,7 +153,7 @@ describe('SavedList', () => {
   });
 
   it('a building saved before the list existed starts with no new tag', async () => {
-    render(<SavedList savedIds={[A]} resolveParcel={resolve} onOpenParcel={() => {}} onToggleSaved={() => {}} onClose={() => {}} />);
+    render(<SavedList savedIds={[A]} resolveParcel={resolve} onOpenParcel={() => {}} onDelete={() => {}} onClose={() => {}} />);
     await waitFor(() => expect(screen.getByText('2 active permits')).toBeTruthy());
     expect(document.querySelector('.cp-saved-new')).toBeNull();
     expect(localStorage.getItem(SEEN_PREFIX + A)).toBe('2026-11-25');
@@ -191,44 +191,33 @@ describe('Saved list in the app', () => {
     expect(screen.queryByText('1 new')).toBeNull();
   });
 
-  it('unsaving from the list empties the bookmark, keeps the row until close, and can be undone', async () => {
+  it('deleting asks first, then takes the place off the list', async () => {
     save(A, '2026-12-10T10:00:00Z', '2026-11-01');
     save(B, '2026-12-01T10:00:00Z', '2026-11-01');
     render(<App />);
     fireEvent.click(screen.getByLabelText('Saved Places, 2'));
     await waitFor(() => expect(screen.getByText('1 new')).toBeTruthy());
+    expect(document.querySelector('.cp-saved-toggle .material-symbols-outlined')?.textContent).toBe('bookmark_check');
 
-    // Cancel first: nothing changes.
+    // Cancel: nothing changes.
     fireEvent.click(screen.getByLabelText('Delete 100 West 20th St from Places'));
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(localStorage.getItem(`cp_saved_${A}`)).toBe('true');
 
+    // Delete: the row goes, the place is unsaved.
     fireEvent.click(screen.getByLabelText('Delete 100 West 20th St from Places'));
     fireEvent.click(screen.getByText('Delete'));
-    // Row stays, bookmark empty, storage cleared, count down.
-    expect(screen.getByText('100 West 20th St')).toBeTruthy();
-    const toggle = screen.getByLabelText('Save 100 West 20th St');
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByText('100 West 20th St')).toBeNull();
+    expect(screen.getByText('200 West 20th St')).toBeTruthy();
     expect(localStorage.getItem(`cp_saved_${A}`)).toBeNull();
     expect(localStorage.getItem(SAVED_AT_PREFIX + A)).toBeNull();
     expect(calls(AnalyticsEvents.PARCEL_BOOKMARK_REMOVED).at(-1)?.[1]).toMatchObject({ bbl: A, source: 'saved_list' });
 
-    // Undo: saved again, with the same "new" baseline.
-    fireEvent.click(toggle);
-    expect(screen.getByLabelText('Delete 100 West 20th St from Places').getAttribute('aria-pressed')).toBe('true');
-    expect(localStorage.getItem(`cp_saved_${A}`)).toBe('true');
-    expect(localStorage.getItem(SEEN_PREFIX + A)).toBe('2026-11-01');
-
-    // Unsave B, close and reopen: B is gone.
+    // Deleting the last one shows the empty state.
     fireEvent.click(screen.getByLabelText('Delete 200 West 20th St from Places'));
     fireEvent.click(screen.getByText('Delete'));
-    expect(screen.getByText('200 West 20th St')).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('Close'));
-    fireEvent.click(screen.getByLabelText('Saved Places, 1'));
-    await waitFor(() => expect(screen.getByText('100 West 20th St')).toBeTruthy());
-    expect(screen.queryByText('200 West 20th St')).toBeNull();
-    expect(screen.getByText('1 new')).toBeTruthy();
+    expect(screen.getByText(/Places you save appear here/)).toBeTruthy();
   });
 
   it("an unsaved building's sheet says Save again", async () => {

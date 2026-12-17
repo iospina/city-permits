@@ -555,8 +555,8 @@ ul {
   font-weight: 600;
 }
 
-/* Row bookmark: filled when saved, empty once unsaved (row stays until the
-   list closes, so a second tap undoes it). Same colors as the sheet's Save. */
+/* Row bookmark: filled with a check, in the sheet's saved color. Tapping it
+   asks "Delete from Places?"; Delete takes the row out. */
 .cp-saved-toggle {
   flex-shrink: 0;
   width: 44px;

@@ -484,13 +484,10 @@ export default function App({ initialParcel = null }: AppProps = {}) {
     setSavedListOpen(true);
   }, [savedParcelIds]);
 
-  const handleToggleSavedFromList = useCallback(
-    (bbl: string, saved: boolean) => {
-      handleBookmarkToggle(bbl, saved);
-      track(
-        saved ? AnalyticsEvents.PARCEL_BOOKMARKED : AnalyticsEvents.PARCEL_BOOKMARK_REMOVED,
-        { parcelId: bbl, bbl, source: 'saved_list' },
-      );
+  const handleDeleteSaved = useCallback(
+    (bbl: string) => {
+      handleBookmarkToggle(bbl, false);
+      track(AnalyticsEvents.PARCEL_BOOKMARK_REMOVED, { parcelId: bbl, bbl, source: 'saved_list' });
     },
     [handleBookmarkToggle],
   );
@@ -800,7 +797,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
           savedIds={orderedSavedIds}
           resolveParcel={resolveParcelByBbl}
           onOpenParcel={handleOpenSavedParcel}
-          onToggleSaved={handleToggleSavedFromList}
+          onDelete={handleDeleteSaved}
           onClose={() => setSavedListOpen(false)}
         />
       )}

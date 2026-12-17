@@ -86,11 +86,6 @@ export function markSeen(parcel: Parcel): void {
   set(SEEN_PREFIX + parcel.bbl, latestIssuedDay(parcel));
 }
 
-/** Restores a known baseline, e.g. when a building is saved again from the list. */
-export function writeSeen(bbl: string, day: string): void {
-  set(SEEN_PREFIX + bbl, day);
-}
-
 export function clearSavedMeta(bbl: string): void {
   remove(SAVED_AT_PREFIX + bbl);
   remove(SEEN_PREFIX + bbl);

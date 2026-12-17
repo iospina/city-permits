@@ -32,7 +32,7 @@ export function markSavedBookmark(doc: Document, parcelId: string): void {
   if (icon) {
     icon.setAttribute('style', "font-variation-settings:'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20");
     // Saved: the filled bookmark with a check.
-    icon.textContent = 'bookmark_added';
+    icon.textContent = 'bookmark_check';
   }
   const label = pill.lastChild;
   if (label && label.nodeType === 3) label.nodeValue = 'Saved';
