@@ -141,6 +141,17 @@ describe('SavedList', () => {
     expect(onToggle).toHaveBeenCalledWith(B, false);
   });
 
+  it('a place that fails to load retries when tapped', async () => {
+    let fail = true;
+    const flaky = async (bbl: string) =>
+      fail ? { status: 'error' as const } : { status: 'ok' as const, parcel: groupRowsIntoParcels(ROWS[bbl])[0] };
+    render(<SavedList savedIds={[B]} resolveParcel={flaky} onOpenParcel={() => {}} onToggleSaved={() => {}} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByText(/Couldn't load this place/)).toBeTruthy());
+    fail = false;
+    fireEvent.click(screen.getByText(/Couldn't load this place/));
+    await waitFor(() => expect(screen.getByText('200 West 20th St')).toBeTruthy());
+  });
+
   it('a building saved before the list existed starts with no new tag', async () => {
     render(<SavedList savedIds={[A]} resolveParcel={resolve} onOpenParcel={() => {}} onToggleSaved={() => {}} onClose={() => {}} />);
     await waitFor(() => expect(screen.getByText('2 active permits')).toBeTruthy());

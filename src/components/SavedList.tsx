@@ -6,7 +6,7 @@
 // shell, title bar and tokens as the parcel sheet.
 // ---------------------------------------------------------------------------
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Parcel } from '../types';
 import type { ParcelResolution } from '../hooks/useParcels';
 import { formatBorough, formatStreetAddress } from '../utils/formatters';
@@ -53,12 +53,11 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onTog
   const savedNow = new Set(savedIds);
   const [rows, setRows] = useState<Record<string, RowState>>({});
 
-  // Load each saved building once per opening of the list.
+  // Load each saved place once per opening of the list. A row that failed
+  // to load retries when tapped.
   const requested = useRef(new Set<string>());
-  useEffect(() => {
-    for (const bbl of rowIds) {
-      if (requested.current.has(bbl)) continue;
-      requested.current.add(bbl);
+  const load = useCallback(
+    (bbl: string) => {
       setRows((r) => ({ ...r, [bbl]: { status: 'loading' } }));
       resolveParcel(bbl).then((res) => {
         if (res.status !== 'ok') {
@@ -78,18 +77,28 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onTog
           },
         }));
       });
+    },
+    [resolveParcel],
+  );
+  useEffect(() => {
+    for (const bbl of rowIds) {
+      if (requested.current.has(bbl)) continue;
+      requested.current.add(bbl);
+      load(bbl);
     }
-  }, [rowIds, resolveParcel]);
+  }, [rowIds, load]);
 
   const sheetRef = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
 
   // "Delete from Places?" confirmation, anchored to the row's bookmark.
   const [confirmBbl, setConfirmBbl] = useState<string | null>(null);
+  const confirmByKeyboard = useRef(false);
   const deleteBtnRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!confirmBbl) return;
-    deleteBtnRef.current?.focus();
+    // Keyboard users land on Delete; a tap doesn't draw a focus ring.
+    if (confirmByKeyboard.current) deleteBtnRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setConfirmBbl(null);
     };
@@ -146,14 +155,17 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onTog
                   <li key={bbl} className="cp-saved-row">
                     <button
                       className="cp-saved-row-main"
-                      disabled={!parcel}
-                      onClick={() => parcel && onOpenParcel(parcel, newCount)}
+                      disabled={row.status === 'loading'}
+                      onClick={() => {
+                        if (parcel) onOpenParcel(parcel, newCount);
+                        else if (row.status === 'error') load(bbl);
+                      }}
                     >
                       <span className="cp-saved-row-title">{title}</span>
                       {parcel && <span className="cp-saved-row-context">{contextLine(parcel)}</span>}
                       <span className="cp-saved-row-meta">
                         {row.status === 'error'
-                          ? "Couldn't load this place"
+                          ? "Couldn't load this place. Tap to try again."
                           : parcel
                             ? active === 0
                               ? 'No active permits'
@@ -170,8 +182,9 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onTog
                       aria-haspopup={isSaved ? 'dialog' : undefined}
                       aria-label={isSaved ? `Delete ${title} from Places` : `Save ${title}`}
                       title={isSaved ? 'Delete from Places' : 'Save'}
-                      onClick={() => {
+                      onClick={(e) => {
                         if (isSaved) {
+                          confirmByKeyboard.current = e.detail === 0;
                           setConfirmBbl(bbl);
                           return;
                         }
