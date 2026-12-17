@@ -50,7 +50,7 @@ export function parcelForSummary(rows: SummaryRow[]): Parcel {
 }
 
 /** Bump when the summary wording changes, so the next sync rewrites every row. */
-export const SUMMARY_VERSION = 2;
+export const SUMMARY_VERSION = 3;
 
 export function hashPermits(parcel: Parcel): string {
   return createHash('sha1').update(`v${SUMMARY_VERSION}\n${permitsFingerprint(parcel)}`).digest('hex');

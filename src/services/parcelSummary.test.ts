@@ -22,7 +22,7 @@ describe('parcel summary (story 25)', () => {
 
   it('1011110001: active permits with no NB citation use the neutral phrase', () => {
     const text = summarizeParcel(parcel('1011110001'), NOW)!;
-    expect(text).toBe('Work here is at the general construction and mechanical stage, and more. Permits run through November 2027.');
+    expect(text).toBe('Work here is at the general construction, mechanical and other stages. Permits run through November 2027.');
     expect(text.toLowerCase()).not.toContain('new building');
   });
 

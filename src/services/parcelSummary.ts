@@ -13,7 +13,7 @@
 //   this is the only thing taken from descriptions: never stories or use.
 //   Stage: the work types of the most recently issued active permits (those
 //   issued within 14 days of the newest), leaving out site protection
-//   (sidewalk shed, fence, scaffolds), at most two named, the rest as "and more".
+//   (sidewalk shed, fence, scaffolds), two named; with more: "a, b and other stages".
 //   Only protection permits: "Permits here are for a sidewalk shed."
 //   The date is the latest expiration among active permits. It says when
 //   permits run through, never when work will finish.
@@ -146,13 +146,16 @@ export function summarizeParcel(parcel: Parcel, now: Date = new Date()): string 
       .sort((a, b) => day(b.issuedDate).localeCompare(day(a.issuedDate)))
       .map((p) => STAGE_NOUN[p.workType] ?? p.workType.toLowerCase()),
   );
-  const named = list(stage.slice(0, MAX_STAGE_TYPES));
-  const more = stage.length > MAX_STAGE_TYPES ? ', and more' : '';
+  // More than two: "a, b and other stages", so nothing hangs off "stage".
+  const phrase =
+    stage.length > MAX_STAGE_TYPES
+      ? `${stage.slice(0, MAX_STAGE_TYPES).join(', ')} and other stages`
+      : `${list(stage)} stage`;
 
   const nb = active.some((p) => NB_CITATION.test(p.jobDescription || ''));
   const opening = nb
-    ? `New building, now at the ${named} stage${more}.`
-    : `Work here is at the ${named} stage${more}.`;
+    ? `New building, now at the ${phrase}.`
+    : `Work here is at the ${phrase}.`;
   return `${opening}${runs}`;
 }
 
