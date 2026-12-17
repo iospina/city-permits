@@ -44,7 +44,6 @@
   /* Story 25 summary card: Building Reports' gradient, blue to warm. */
   --cp-summary-from: #CFD9E6;
   --cp-summary-to: #FBF6EE;
-  --cp-summary-meta: #4a4f55;
   --cp-prompt-bg: #f1f6fe;
   --cp-prompt-border: #d3e3fd;
 
@@ -99,7 +98,6 @@
     --cp-on-saved: #202124;
     --cp-summary-from: #2B3442;
     --cp-summary-to: #3A342C;
-    --cp-summary-meta: #adb1b8;
     --cp-prompt-bg: rgba(138, 180, 248, 0.12);
     --cp-prompt-border: rgba(138, 180, 248, 0.24);
 
@@ -1082,7 +1080,9 @@ ul {
 /* ---- One-line summary (story 25) -----------------------------------------
    Google Maps' review-summary pattern with Building Reports' gradient,
    top to bottom over the card's height. Same radius as the sheet's cards.
-   Contrast: text 11.3:1 light / 10.2:1 dark; source line 5.8:1 / 5.7:1. */
+   Type matches the permit cards: the text like a value, the source line
+   like a key (13px, secondary gray). Contrast: text 11.3:1 light / 10.2:1
+   dark; source line about 5.3:1 / 5.7:1 where it sits. */
 .cp-summary-card {
   /* 12px above: the same gap as between the action buttons and the line. */
   margin: 12px 16px;
@@ -1093,15 +1093,15 @@ ul {
 
 .cp-summary-text {
   margin: 0;
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1.4;
   color: var(--cp-text);
 }
 
 .cp-summary-source {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: var(--cp-summary-meta);
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--cp-text-2);
 }
 
 .cp-section {
