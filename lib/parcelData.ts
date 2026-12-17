@@ -43,11 +43,26 @@ export async function getDbRowsForBbl(bbl: string): Promise<RawPermitRow[]> {
       job_filing_number, job_doc_number, tracking_number, sequence_number,
       work_permit, work_permit_type, permit_status, filing_reason,
       work_type, work_on_floor, job_description, estimated_job_cost,
-      approved_date, issued_date, expired_date, latitude, longitude
+      approved_date, issued_date, expired_date, latitude, longitude,
+      synced_at::text AS synced_at
     FROM permits
     WHERE bbl = ${bbl}
   `;
   return rows as RawPermitRow[];
+}
+
+/**
+ * The nightly summary for a BBL with active permits (story 25), or null if
+ * there is none yet or the table can't be read. Callers fall back to
+ * summarizing the rows themselves with the same function.
+ */
+export async function getStoredSummary(bbl: string): Promise<string | null> {
+  try {
+    const rows = await sql`SELECT summary FROM parcel_summaries WHERE bbl = ${bbl}`;
+    return (rows[0]?.summary as string | undefined) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Every DOB NOW permit for a BBL, most recent first. Throws on failure. */

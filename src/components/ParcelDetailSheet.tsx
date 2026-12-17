@@ -14,7 +14,7 @@
 // alerts prompt (fake door for Watch an Address).
 // ---------------------------------------------------------------------------
 
-import { Fragment, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useFitHeight } from '../hooks/useFitHeight';
 import type { Parcel } from '../types';
 import PermitCard from './PermitCard';
@@ -25,6 +25,8 @@ import { track, AnalyticsEvents, distinctId } from '../services/analytics';
 import { isInternalDevice } from '../services/internalOptOut';
 import { findVenueAliasByBbl } from '../services/venueAliases';
 import { formatStreetAddress, formatBorough } from '../utils/formatters';
+import { summarizeParcel } from '../services/parcelSummary';
+import { nycToday } from '../../lib/nycDate';
 import {
   RESEARCH_FORM_URL,
   canShowResearchInvite,
@@ -98,6 +100,20 @@ export default function ParcelDetailSheet({
   saved,
   onBookmarkToggle,
 }: ParcelDetailSheetProps) {
+  // ---- Story 25: one-line summary ------------------------------------------
+  // The server render passes its summary in the parcel; otherwise the same
+  // rules run here on the permits.
+  const summaryText = useMemo(
+    () => (parcel.summary !== undefined ? parcel.summary : summarizeParcel(parcel)),
+    [parcel],
+  );
+  const summaryDate = formatSummaryDate(parcel.dataAsOf ?? nycToday());
+  useEffect(() => {
+    if (summaryText) track(AnalyticsEvents.SUMMARY_SHOWN, { bbl: parcel.bbl });
+    // Once per parcel opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parcel.bbl]);
+
   // ---- Item 4: localStorage-backed bookmark (persists across opens) --------
   const [activeOpen, setActiveOpen] = useState(true);
 
@@ -467,6 +483,17 @@ export default function ParcelDetailSheet({
 
         {/* ---- Scrollable content ---- */}
         <div className="cp-sheet-content">
+          {/* Story 25: one-line summary, above the permits (Google Maps'
+              review-summary pattern: soft gradient, text, source line). */}
+          {summaryText && (
+            <div className="cp-summary-card">
+              <p className="cp-summary-text">{summaryText}</p>
+              <p className="cp-summary-source">
+                Summarized from DOB permits · Updated {summaryDate}
+              </p>
+            </div>
+          )}
+
           {/* Section 1: What's Being Built Here (open by default, collapsible) */}
           <div className="cp-section">
             <button
@@ -562,4 +589,12 @@ export default function ParcelDetailSheet({
       </div>
     </div>
   );
+}
+
+const SUMMARY_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "2026-12-17" -> "Dec 17, 2026", without time zone shifts. */
+function formatSummaryDate(day: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  return y && m && d ? `${SUMMARY_MONTHS[m - 1]} ${d}, ${y}` : day;
 }

@@ -1,0 +1,172 @@
+// ---------------------------------------------------------------------------
+// parcelSummary.ts (story 25)
+// One or two sentences that say what is happening at a parcel, built from
+// its permits by fixed rules. No model, no network: the nightly sync, the
+// server render and the browser all run this same function, so they agree.
+//
+// Active permits:
+//   "<Opening>, now at the <stage> stage. Permits run through <Month YYYY>."
+//   Opening is "New building" ONLY when the description of at least one
+//   active permit cites a new building (NB) job, e.g. "in conjunction with
+//   NEW BUILDING # Q00536309-I1" or "NB # ...". Otherwise the neutral
+//   "Work here is at the <stage> stage." Reading free text is fragile, so
+//   this is the only thing taken from descriptions: never stories or use.
+//   Stage: the work types of the most recently issued active permits (those
+//   issued within 14 days of the newest), leaving out site protection
+//   (sidewalk shed, fence, scaffolds), at most three.
+//   Only protection permits: "Permits here are for a sidewalk shed."
+//   The date is the latest expiration among active permits. It says when
+//   permits run through, never when work will finish.
+// Only past permits:
+//   "The most recent permit here, for plumbing, ran through November 2026."
+//   (Expired and signed-off permits don't say when work ended, only when
+//   the permit ran through.)
+// No permits: null, and no card.
+// ---------------------------------------------------------------------------
+
+import type { Parcel, Permit } from '../types/index.js';
+import { isPermitActive } from './permitStatus.js';
+
+/** Work type -> the noun used in the stage phrase. */
+const STAGE_NOUN: Record<string, string> = {
+  'General Construction': 'general construction',
+  Plumbing: 'plumbing',
+  'Mechanical Systems': 'mechanical',
+  Structural: 'structural',
+  Sprinklers: 'sprinkler',
+  Foundation: 'foundation',
+  Sign: 'sign',
+  Solar: 'solar',
+  'Earth Work': 'earthwork',
+  Standpipe: 'standpipe',
+  'Boiler Equipment': 'boiler',
+  'Curb Cut': 'curb cut',
+  Antenna: 'antenna',
+  'Support of Excavation': 'excavation support',
+  'Full Demolition': 'demolition',
+  'Green Roof': 'green roof',
+};
+
+/** Site protection: never "the stage" of the work. */
+const PROTECTION: Record<string, string> = {
+  'Sidewalk Shed': 'a sidewalk shed',
+  'Construction Fence': 'a construction fence',
+  'Supported Scaffold': 'a scaffold',
+  'Suspended Scaffold': 'a scaffold',
+  'Protection and Mechanical Methods': 'protection for neighboring buildings',
+};
+
+/** Past-permit phrase for a work type ("for plumbing"). */
+const PAST_NOUN: Record<string, string> = {
+  ...STAGE_NOUN,
+  'Mechanical Systems': 'mechanical systems',
+  Sprinklers: 'sprinklers',
+  Sign: 'a sign',
+  Solar: 'solar panels',
+  'Boiler Equipment': 'a boiler',
+  'Curb Cut': 'a curb cut',
+  Antenna: 'an antenna',
+  'Green Roof': 'a green roof',
+  'Sidewalk Shed': 'a sidewalk shed',
+  'Construction Fence': 'a construction fence',
+  'Supported Scaffold': 'a scaffold',
+  'Suspended Scaffold': 'a scaffold',
+  'Protection and Mechanical Methods': 'protection for neighboring buildings',
+};
+
+/** A new building (NB) job cited in a permit's description. */
+const NB_CITATION = /\bnew\s+building\b|\bNB\s*#/i;
+
+const STAGE_WINDOW_DAYS = 14;
+const MAX_STAGE_TYPES = 3;
+
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+function day(s: string): string {
+  const d = (s || '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '';
+}
+
+function monthYear(d: string): string {
+  return `${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+}
+
+function daysBetween(a: string, b: string): number {
+  return Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
+}
+
+/** "a", "a and b", "a, b and c". */
+function list(items: string[]): string {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function unique<T>(xs: T[]): T[] {
+  return [...new Set(xs)];
+}
+
+export function summarizeParcel(parcel: Parcel, now: Date = new Date()): string | null {
+  const all: Permit[] = [...parcel.activePermits, ...parcel.permitHistory];
+  if (all.length === 0) return null;
+  const active = all.filter((p) => isPermitActive(p.permitStatus, p.expiredDate, now));
+
+  if (active.length === 0) {
+    const last = [...all]
+      .filter((p) => day(p.issuedDate))
+      .sort((a, b) => day(b.issuedDate).localeCompare(day(a.issuedDate)))[0];
+    const ran = last && day(last.expiredDate);
+    if (!last || !ran) return null;
+    const noun = PAST_NOUN[last.workType] ?? last.workType.toLowerCase();
+    return `The most recent permit here, for ${noun}, ran through ${monthYear(ran)}.`;
+  }
+
+  const through = active.map((p) => day(p.expiredDate)).filter(Boolean).sort().at(-1);
+  const runs = through
+    ? active.length === 1
+      ? ` The permit runs through ${monthYear(through)}.`
+      : ` Permits run through ${monthYear(through)}.`
+    : '';
+
+  const work = active.filter((p) => !(p.workType in PROTECTION) && day(p.issuedDate));
+  if (work.length === 0) {
+    const protection = unique(
+      active.map((p) => PROTECTION[p.workType]).filter((x): x is string => Boolean(x)),
+    );
+    if (protection.length === 0) return runs.trim() || null;
+    return `Permits here are for ${list(protection)}.${runs}`;
+  }
+
+  const newest = work.map((p) => day(p.issuedDate)).sort().at(-1)!;
+  const stage = unique(
+    [...work]
+      .filter((p) => daysBetween(day(p.issuedDate), newest) <= STAGE_WINDOW_DAYS)
+      .sort((a, b) => day(b.issuedDate).localeCompare(day(a.issuedDate)))
+      .map((p) => STAGE_NOUN[p.workType] ?? p.workType.toLowerCase()),
+  ).slice(0, MAX_STAGE_TYPES);
+
+  const nb = active.some((p) => NB_CITATION.test(p.jobDescription || ''));
+  const opening = nb
+    ? `New building, now at the ${list(stage)} stage.`
+    : `${capitalize('work here is at the')} ${list(stage)} stage.`;
+  return `${opening}${runs}`;
+}
+
+/**
+ * Stable fingerprint of a parcel's permits, so the nightly sync regenerates
+ * a summary only when they change. Order-independent.
+ */
+export function permitsFingerprint(parcel: Parcel): string {
+  return [...parcel.activePermits, ...parcel.permitHistory]
+    .map((p) =>
+      [p.workPermit, p.trackingNumber, p.permitStatus, day(p.issuedDate), day(p.expiredDate), p.workType, p.jobDescription].join('|'),
+    )
+    .sort()
+    .join('\n');
+}

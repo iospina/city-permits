@@ -41,6 +41,10 @@
   --cp-tile-saved-hover: #a8dbff;
   --cp-saved-ui: #c93400;
   --cp-on-saved: #ffffff;
+  /* Story 25 summary card: Building Reports' gradient, blue to warm. */
+  --cp-summary-from: #CFD9E6;
+  --cp-summary-to: #FBF6EE;
+  --cp-summary-meta: #4a4f55;
   --cp-prompt-bg: #f1f6fe;
   --cp-prompt-border: #d3e3fd;
 
@@ -93,6 +97,9 @@
     --cp-tile-saved-hover: rgba(168, 199, 250, 0.32);
     --cp-saved-ui: #ff9f0a;
     --cp-on-saved: #202124;
+    --cp-summary-from: #2B3442;
+    --cp-summary-to: #3A342C;
+    --cp-summary-meta: #adb1b8;
     --cp-prompt-bg: rgba(138, 180, 248, 0.12);
     --cp-prompt-border: rgba(138, 180, 248, 0.24);
 
@@ -485,22 +492,6 @@ ul {
   align-items: center;
   gap: 4px;
   padding-right: 8px;
-  transition: background 120ms;
-}
-
-/* Hover highlights the whole row, square; only the card's own corners round. */
-.cp-saved-row:hover {
-  background: var(--cp-hover);
-}
-
-.cp-saved-row:first-child {
-  border-top-left-radius: 12px;
-  border-top-right-radius: 12px;
-}
-
-.cp-saved-row:last-child {
-  border-bottom-left-radius: 12px;
-  border-bottom-right-radius: 12px;
 }
 
 /* Inset divider, starting at the text (Apple's grouped list). */
@@ -1087,6 +1078,30 @@ ul {
 /* ===========================================================================
    Collapsible Sections
    =========================================================================== */
+
+/* ---- One-line summary (story 25) -----------------------------------------
+   Google Maps' review-summary pattern with Building Reports' gradient,
+   top to bottom over the card's height. Same radius as the sheet's cards.
+   Contrast: text 11.3:1 light / 10.2:1 dark; source line 5.8:1 / 5.7:1. */
+.cp-summary-card {
+  margin: 4px 16px 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: linear-gradient(var(--cp-summary-from), var(--cp-summary-to));
+}
+
+.cp-summary-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--cp-text);
+}
+
+.cp-summary-source {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--cp-summary-meta);
+}
 
 .cp-section {
   border-bottom: 1px solid var(--cp-divider);

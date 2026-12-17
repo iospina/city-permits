@@ -74,3 +74,12 @@ CREATE INDEX IF NOT EXISTS idx_permits_geo
 -- purely numeric — Mapbox's geocoder doesn't autocomplete bare house numbers,
 -- so we fall back to our own index.
 CREATE INDEX IF NOT EXISTS idx_permits_house_no ON permits (house_no);
+
+-- Story 25: one-line summary per BBL, written by the nightly sync. The hash
+-- of the BBL's permits means unchanged parcels keep their summary as is.
+CREATE TABLE IF NOT EXISTS parcel_summaries (
+  bbl           TEXT PRIMARY KEY,
+  permits_hash  TEXT NOT NULL,
+  summary       TEXT NOT NULL,
+  generated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

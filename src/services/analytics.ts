@@ -126,6 +126,8 @@ export const AnalyticsEvents = {
    * saved_list_item_opened: { bbl, had_new, new_count }.
    */
   SAVED_LIST_OPENED: 'saved_list_opened',
+  /** Story 25: a sheet with a one-line summary opened. { bbl } */
+  SUMMARY_SHOWN: 'summary_shown',
   SAVED_LIST_ITEM_OPENED: 'saved_list_item_opened',
   WATCH_PROMPT_SHOWN: 'watch_prompt_shown',
   WATCH_PROMPT_YES: 'watch_prompt_yes',
