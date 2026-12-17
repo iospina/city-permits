@@ -11,7 +11,9 @@
 //
 // Parcel states (see lib/parcelData.ts):
 //   active   - 200, indexable, in the sitemap.
-//   expired  - 200, noindex, rendered with its permit history.
+//   recent   - 200, past permits only, from the table: indexable and in the
+//              sitemap when one was issued in the last 2 years (story 23).
+//   expired  - 200, noindex, rendered with its older history read from DOB.
 //   none     - unknown BBL or never had a permit: 404 + app shell, noindex.
 //   invalid  - malformed BBL: 404 + app shell, noindex.
 //   error    - DB or DOB failure: 200 + app shell, noindex, short cache.
@@ -25,7 +27,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { getStoredSummary, lookupParcelRows, type ParcelLookup } from '../lib/parcelData.js';
+import { getStoredSummary, isIndexable, lookupParcelRows, type ParcelLookup } from '../lib/parcelData.js';
 import { summarizeParcel } from '../src/services/parcelSummary.js';
 import { nycToday } from '../lib/nycDate.js';
 import { getSiteUrl } from '../lib/site.js';
@@ -256,7 +258,7 @@ function buildOgTitle(parcel: Parcel): string {
 
 function parcelFromLookup(result: ParcelLookup, ssr: SsrModule | null): Parcel | null {
   if (!ssr) return null;
-  if (result.kind !== 'active' && result.kind !== 'expired') return null;
+  if (result.kind !== 'active' && result.kind !== 'recent' && result.kind !== 'expired') return null;
   return ssr.groupRowsIntoParcels(result.rows)[0] ?? null;
 }
 
@@ -296,11 +298,12 @@ async function renderParcel(req: VercelRequest, res: VercelResponse) {
   ]);
   const parcel = parcelFromLookup(result, ssr);
   // Story 25: the one-line summary rides in the SSR payload so the hydrated
-  // sheet shows exactly this text. Active parcels use the nightly summary;
-  // history-only parcels (read live from DOB) are summarized now.
+  // sheet shows exactly this text. Parcels in the permits table use the
+  // nightly summary; older history read live from DOB is summarized now.
   if (parcel) {
     parcel.summary =
-      (parcel.activePermits.length > 0 ? stored : null) ?? summarizeParcel(parcel);
+      (result.kind === 'active' || result.kind === 'recent' ? stored : null) ??
+      summarizeParcel(parcel);
     parcel.dataAsOf ??= nycToday();
   }
 
@@ -312,7 +315,8 @@ async function renderParcel(req: VercelRequest, res: VercelResponse) {
     status = 404;
   } else if (result.kind === 'error' || !parcel) {
     cache = CACHE_ERROR;
-  } else if (parcel && parcel.activePermits.length > 0) {
+  } else if (isIndexable(result)) {
+    // Active, or past permits issued in the last 2 years (story 23).
     indexable = true;
   }
 

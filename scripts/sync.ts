@@ -3,6 +3,8 @@
 // Run the permit sync against the dev database from your terminal.
 //
 //   npm run db:sync
+//   npm run db:sync -- --dry-run   (load and check staging, then drop it;
+//                                   the live table is not touched)
 //
 // Wraps the same runSync() the cron handler calls in production. Useful for
 // populating a fresh dev DB and for sanity-checking the sync after schema
@@ -16,11 +18,13 @@ async function main(): Promise<void> {
     throw new Error('DATABASE_URL is not set. Add it to .env.local.');
   }
 
-  console.info('Starting sync …');
-  const result = await runSync();
+  const dryRun = process.argv.includes('--dry-run');
+  console.info(dryRun ? 'Starting dry run (live table untouched) …' : 'Starting sync …');
+  const result = await runSync({ dryRun });
   console.info(
-    `Done. rows=${result.rowsSynced} ` +
-      `expected=${result.rowsExpected} pages=${result.pagesFetched} ms=${result.durationMs}`,
+    `Done${dryRun ? ' (dry run)' : ''}. rows=${result.rowsSynced} ` +
+      `expected=${result.rowsExpected} pages=${result.pagesFetched} ` +
+      `load_ms=${result.loadMs} ms=${result.durationMs}`,
   );
 }
 

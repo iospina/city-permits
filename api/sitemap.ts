@@ -1,17 +1,20 @@
 // ---------------------------------------------------------------------------
 // /sitemap.xml and /sitemap-{n}.xml  (vercel.json rewrites to here)
 //
-// Lists every parcel with at least one active permit, one URL per BBL, with
-// lastmod = most recent issued (or approved) date among its active permits.
-// Under 50,000 URLs: /sitemap.xml is a plain urlset. Above that, it becomes
-// a sitemap index pointing at /sitemap-1.xml, /sitemap-2.xml, ...
-// Expired-only parcels are noindex and never listed.
+// Lists every parcel with an active permit or a permit issued in the last
+// 2 years (story 23), one URL per BBL, with lastmod = its most recent issued
+// (or approved) date. Under 50,000 URLs: /sitemap.xml is a plain urlset.
+// Above that (63,000 in December 2026), it becomes a sitemap index pointing
+// at /sitemap-1.xml, /sitemap-2.xml, ...
+// Parcels whose permits are all older than the window are noindex and never
+// listed.
 // ---------------------------------------------------------------------------
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { sql } from '../lib/db.js';
 import { nycToday } from '../lib/nycDate.js';
 import { getSiteUrl } from '../lib/site.js';
+import { historyWindowStart } from '../lib/historyWindow.js';
 
 const MAX_URLS_PER_SITEMAP = 50_000;
 
@@ -20,20 +23,24 @@ interface SitemapRow {
   lastmod: string | null;
 }
 
-async function activeParcels(): Promise<SitemapRow[]> {
-  // Same "active" definition as lib/sync.ts, re-checked at read time so a
-  // permit that expired since the last sync drops out. Dates are stored as
-  // ISO text, so a lexical compare against today's date is exact.
+async function listedParcels(): Promise<SitemapRow[]> {
+  // Same definitions as lib/parcelData.ts isIndexable: an active permit
+  // (re-checked at read time, so one that expired since the last sync
+  // doesn't count), or a permit issued in the window. Dates are stored as
+  // ISO text, so lexical compares against YYYY-MM-DD are exact.
   const today = nycToday(); // New York's date, not UTC's (story 14)
+  const since = historyWindowStart(today);
   const rows = await sql`
     SELECT
       bbl,
       MAX(LEFT(COALESCE(NULLIF(issued_date, ''), NULLIF(approved_date, '')), 10)) AS lastmod
     FROM permits
     WHERE bbl ~ '^[1-5][0-9]{9}$'
-      AND permit_status = 'Permit Issued'
-      AND (expired_date IS NULL OR expired_date = '' OR LEFT(expired_date, 10) >= ${today})
     GROUP BY bbl
+    HAVING
+      BOOL_OR(permit_status = 'Permit Issued'
+        AND (expired_date IS NULL OR expired_date = '' OR LEFT(expired_date, 10) >= ${today}))
+      OR MAX(LEFT(issued_date, 10)) FILTER (WHERE issued_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}') >= ${since}
     ORDER BY bbl
   `;
   return rows as SitemapRow[];
@@ -89,7 +96,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   let rows: SitemapRow[];
   try {
-    rows = await activeParcels();
+    rows = await listedParcels();
   } catch (err) {
     console.error('[sitemap] query failed', err);
     res.setHeader('Cache-Control', 'public, s-maxage=60');

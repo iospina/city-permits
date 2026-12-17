@@ -126,7 +126,9 @@ export default async function handler(
       SELECT bbl, h AS house, s AS street, borough, nta, lat, lng,
              active_count AS active, addrs
       FROM w
-      WHERE rk = 1
+      -- The table also holds 2 years of past permits (story 23); the map
+      -- shows parcels with active work only.
+      WHERE rk = 1 AND active_count > 0
     `;
 
     res.setHeader(

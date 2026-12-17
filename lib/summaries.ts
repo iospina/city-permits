@@ -1,9 +1,12 @@
 // ---------------------------------------------------------------------------
 // lib/summaries.ts (story 25)
 // After each nightly sync, store a one-line summary per BBL with a hash of
-// its permits. A BBL whose permits didn't change keeps its summary as is;
-// BBLs that left the active set are removed (their pages summarize their
+// its permits and its summary. A BBL whose hash didn't change keeps its row
+// as is; BBLs that left the table are removed (their pages summarize their
 // history at request time, with the same function).
+// Story 23: the table keeps permits after they expire, so the same permits
+// can need a new summary ("Permits run through" becomes "ran through").
+// Every summary is recomputed each night and is part of the hash.
 // ---------------------------------------------------------------------------
 
 import { createHash } from 'node:crypto';
@@ -52,8 +55,10 @@ export function parcelForSummary(rows: SummaryRow[]): Parcel {
 /** Bump when the summary wording changes, so the next sync rewrites every row. */
 export const SUMMARY_VERSION = 3;
 
-export function hashPermits(parcel: Parcel): string {
-  return createHash('sha1').update(`v${SUMMARY_VERSION}\n${permitsFingerprint(parcel)}`).digest('hex');
+export function hashPermits(parcel: Parcel, summary: string = ''): string {
+  return createHash('sha1')
+    .update(`v${SUMMARY_VERSION}\n${permitsFingerprint(parcel)}\n${summary}`)
+    .digest('hex');
 }
 
 export interface SummariesResult {
@@ -81,10 +86,11 @@ export async function updateSummaries(rows: SummaryRow[], now: Date = new Date()
     const changed: Array<[string, string, string]> = [];
     for (const [bbl, list] of byBbl) {
       const parcel = parcelForSummary(list);
-      const hash = hashPermits(parcel);
-      if (known.get(bbl) === hash) continue;
       const summary = summarizeParcel(parcel, now);
-      if (summary) changed.push([bbl, hash, summary]);
+      if (!summary) continue;
+      const hash = hashPermits(parcel, summary);
+      if (known.get(bbl) === hash) continue;
+      changed.push([bbl, hash, summary]);
     }
 
     for (let i = 0; i < changed.length; i += UPSERT_BATCH) {

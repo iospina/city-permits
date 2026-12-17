@@ -4,8 +4,9 @@
 // of /parcel/{bbl} share links, back/forward and alias search, without
 // paying for the full citywide fetch.
 //
-// Returns: an array of RawPermitRow-shaped objects. Active rows come from
-// our permits table. When the BBL has none, the shared lookup falls back to
+// Returns: an array of RawPermitRow-shaped objects. Rows come from our
+// permits table (active permits and the last 2 years, story 23). When the
+// BBL has none, the shared lookup falls back to
 // DOB NOW live so a parcel whose permits all expired still shows its
 // history (same data the server-rendered /parcel/{bbl} page uses).
 // Empty array for an unknown or invalid BBL. 503 when the DOB NOW lookup
@@ -42,6 +43,8 @@ export default async function handler(
     'public, s-maxage=21600, stale-while-revalidate=86400',
   );
   const rows =
-    result.kind === 'active' || result.kind === 'expired' ? result.rows : [];
+    result.kind === 'active' || result.kind === 'recent' || result.kind === 'expired'
+      ? result.rows
+      : [];
   return res.status(200).json(rows);
 }

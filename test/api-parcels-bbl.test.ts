@@ -23,6 +23,13 @@ describe('/api/parcels/{bbl} (story 17)', () => {
     expect(res.body).toEqual([{ bbl: '3029770001' }]);
   });
 
+  it('recent parcels (past permits in the table, story 23) return their rows', async () => {
+    lookup.mockResolvedValueOnce({ kind: 'recent', rows: [{ bbl: '1000070035' }] });
+    const res = await call('1000070035');
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual([{ bbl: '1000070035' }]);
+  });
+
   it('a failed DOB lookup is a 503 that is never cached', async () => {
     lookup.mockResolvedValueOnce({ kind: 'error', reason: 'dob' });
     const res = await call('3029770001');
