@@ -29,7 +29,11 @@ export function markSavedBookmark(doc: Document, parcelId: string): void {
   const icon = pill.querySelector('.material-symbols-outlined');
   // Exactly the string React writes for the saved icon, so hydration sees
   // no difference.
-  if (icon) icon.setAttribute('style', "font-variation-settings:'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20");
+  if (icon) {
+    icon.setAttribute('style', "font-variation-settings:'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20");
+    // Saved: the filled bookmark with a check.
+    icon.textContent = 'bookmark_added';
+  }
   const label = pill.lastChild;
   if (label && label.nodeType === 3) label.nodeValue = 'Saved';
 }

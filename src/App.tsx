@@ -734,16 +734,16 @@ export default function App({ initialParcel = null }: AppProps = {}) {
             onClear={clearSearch}
             loading={searchLoading}
           />
-          {/* Saved buildings list (story 22), with the number saved */}
+          {/* Saved Places list (story 22), with the number saved */}
           <button
             className="cp-locate-btn cp-saved-btn"
             onClick={handleOpenSavedList}
             aria-label={
               savedParcelIds.size > 0
-                ? `Saved buildings, ${savedParcelIds.size}`
-                : 'Saved buildings'
+                ? `Saved Places, ${savedParcelIds.size}`
+                : 'Saved Places'
             }
-            title="Saved"
+            title="Saved Places"
           >
             <span className="material-symbols-outlined" aria-hidden="true">
               bookmark

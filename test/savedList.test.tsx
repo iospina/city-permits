@@ -113,7 +113,7 @@ describe('SavedList', () => {
 
   it('explains how to save when the list is empty', () => {
     render(<SavedList savedIds={[]} resolveParcel={resolve} onOpenParcel={() => {}} onToggleSaved={() => {}} onClose={() => {}} />);
-    expect(screen.getByText(/Buildings you save appear here/)).toBeTruthy();
+    expect(screen.getByText(/Places you save appear here/)).toBeTruthy();
     expect(screen.getByText(/tap Save/)).toBeTruthy();
   });
 
@@ -134,7 +134,10 @@ describe('SavedList', () => {
 
     fireEvent.click(within(rows[1] as HTMLElement).getByText('100 West 20th St'));
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ bbl: A }), 1);
-    fireEvent.click(screen.getByLabelText('Remove 200 West 20th St from saved'));
+    fireEvent.click(screen.getByLabelText('Delete 200 West 20th St from Places'));
+    expect(onToggle).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Delete from Places?' })).toBeTruthy();
+    fireEvent.click(screen.getByText('Delete'));
     expect(onToggle).toHaveBeenCalledWith(B, false);
   });
 
@@ -152,7 +155,7 @@ describe('Saved list in the app', () => {
     save(A, '2026-12-10T10:00:00Z', '2026-11-01');
     render(<App />);
 
-    const control = screen.getByLabelText('Saved buildings, 2');
+    const control = screen.getByLabelText('Saved Places, 2');
     expect(control.textContent).toContain('2');
 
     fireEvent.click(control);
@@ -172,7 +175,7 @@ describe('Saved list in the app', () => {
     expect(localStorage.getItem(SEEN_PREFIX + A)).toBe('2026-11-25');
 
     fireEvent.click(screen.getByLabelText('Close'));
-    fireEvent.click(screen.getByLabelText('Saved buildings, 2'));
+    fireEvent.click(screen.getByLabelText('Saved Places, 2'));
     await waitFor(() => expect(screen.getAllByText(/active permit/)).toHaveLength(2));
     expect(screen.queryByText('1 new')).toBeNull();
   });
@@ -181,10 +184,17 @@ describe('Saved list in the app', () => {
     save(A, '2026-12-10T10:00:00Z', '2026-11-01');
     save(B, '2026-12-01T10:00:00Z', '2026-11-01');
     render(<App />);
-    fireEvent.click(screen.getByLabelText('Saved buildings, 2'));
+    fireEvent.click(screen.getByLabelText('Saved Places, 2'));
     await waitFor(() => expect(screen.getByText('1 new')).toBeTruthy());
 
-    fireEvent.click(screen.getByLabelText('Remove 100 West 20th St from saved'));
+    // Cancel first: nothing changes.
+    fireEvent.click(screen.getByLabelText('Delete 100 West 20th St from Places'));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(localStorage.getItem(`cp_saved_${A}`)).toBe('true');
+
+    fireEvent.click(screen.getByLabelText('Delete 100 West 20th St from Places'));
+    fireEvent.click(screen.getByText('Delete'));
     // Row stays, bookmark empty, storage cleared, count down.
     expect(screen.getByText('100 West 20th St')).toBeTruthy();
     const toggle = screen.getByLabelText('Save 100 West 20th St');
@@ -195,15 +205,16 @@ describe('Saved list in the app', () => {
 
     // Undo: saved again, with the same "new" baseline.
     fireEvent.click(toggle);
-    expect(screen.getByLabelText('Remove 100 West 20th St from saved').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByLabelText('Delete 100 West 20th St from Places').getAttribute('aria-pressed')).toBe('true');
     expect(localStorage.getItem(`cp_saved_${A}`)).toBe('true');
     expect(localStorage.getItem(SEEN_PREFIX + A)).toBe('2026-11-01');
 
     // Unsave B, close and reopen: B is gone.
-    fireEvent.click(screen.getByLabelText('Remove 200 West 20th St from saved'));
+    fireEvent.click(screen.getByLabelText('Delete 200 West 20th St from Places'));
+    fireEvent.click(screen.getByText('Delete'));
     expect(screen.getByText('200 West 20th St')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Close'));
-    fireEvent.click(screen.getByLabelText('Saved buildings, 1'));
+    fireEvent.click(screen.getByLabelText('Saved Places, 1'));
     await waitFor(() => expect(screen.getByText('100 West 20th St')).toBeTruthy());
     expect(screen.queryByText('200 West 20th St')).toBeNull();
     expect(screen.getByText('1 new')).toBeTruthy();
@@ -218,10 +229,10 @@ describe('Saved list in the app', () => {
 
   it('with nothing saved, the control has no count and the list explains how to save', async () => {
     render(<App />);
-    const control = screen.getByLabelText('Saved buildings');
+    const control = screen.getByLabelText('Saved Places');
     expect(control.querySelector('.cp-saved-count')).toBeNull();
     await act(async () => fireEvent.click(control));
-    expect(screen.getByText(/Buildings you save appear here/)).toBeTruthy();
+    expect(screen.getByText(/Places you save appear here/)).toBeTruthy();
     expect(calls(AnalyticsEvents.SAVED_LIST_OPENED)).toEqual([[AnalyticsEvents.SAVED_LIST_OPENED, { count: 0 }]]);
   });
 

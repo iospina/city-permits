@@ -402,7 +402,7 @@ export default function ParcelDetailSheet({
                     : "'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20",
                 }}
               >
-                bookmark
+                {saved ? 'bookmark_added' : 'bookmark'}
               </span>
               {saved ? 'Saved' : 'Save'}
             </button>

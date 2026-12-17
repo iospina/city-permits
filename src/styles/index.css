@@ -463,7 +463,8 @@ ul {
 }
 
 /* ===========================================================================
-   Saved buildings list (story 22): same shell as the parcel sheet.
+   Saved Places list (story 22): same shell as the parcel sheet. Rows sit
+   in one inset card at the top, like Apple Maps' Saved Places.
    =========================================================================== */
 
 .cp-saved-content {
@@ -472,19 +473,28 @@ ul {
 
 .cp-saved-rows {
   list-style: none;
-  margin: 0;
-  padding: 0 12px;
+  margin: 4px 16px 0;
+  padding: 0;
+  background: var(--cp-card);
+  border-radius: 12px;
 }
 
 .cp-saved-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
-  border-bottom: 1px solid var(--cp-divider);
+  padding-right: 4px;
 }
 
-.cp-saved-row:last-child {
-  border-bottom: none;
+/* Inset divider, starting at the text (Apple's grouped list). */
+.cp-saved-row + .cp-saved-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 0;
+  border-top: 1px solid var(--cp-divider);
 }
 
 .cp-saved-row-main {
@@ -494,7 +504,7 @@ ul {
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  padding: 12px 8px;
+  padding: 12px 8px 12px 16px;
   border-radius: 12px;
   text-align: left;
   color: var(--cp-text);
@@ -554,7 +564,55 @@ ul {
 }
 
 .cp-icon-btn.cp-saved-toggle--on {
-  color: var(--cp-saved-ui);
+  color: var(--cp-accent-text);
+}
+
+/* "Delete from Places?" (Google Maps pattern): a small card under the
+   row's bookmark with one destructive action. No icon. */
+.cp-saved-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  background: transparent;
+  cursor: default;
+}
+
+.cp-saved-confirm {
+  position: absolute;
+  top: calc(100% - 6px);
+  right: 4px;
+  z-index: 3;
+  width: 240px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--cp-glass-solid);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--cp-divider);
+  animation: fadeSlideDown 160ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+.cp-saved-confirm-title {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--cp-text);
+}
+
+.cp-saved-confirm-delete {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 999px;
+  background: var(--cp-fill);
+  color: var(--cp-danger);
+  font: 600 15px/1 'Roboto', system-ui, sans-serif;
+}
+
+.cp-saved-confirm-delete:hover {
+  background: var(--cp-fill-strong);
+}
+
+.cp-saved-confirm-delete:focus-visible {
+  outline: 2px solid var(--cp-focus);
+  outline-offset: 2px;
 }
 
 .cp-saved-empty {

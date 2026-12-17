@@ -84,19 +84,32 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onTog
   const sheetRef = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
 
+  // "Delete from Places?" confirmation, anchored to the row's bookmark.
+  const [confirmBbl, setConfirmBbl] = useState<string | null>(null);
+  const deleteBtnRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!confirmBbl) return;
+    deleteBtnRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setConfirmBbl(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [confirmBbl]);
+
   return (
     <div className="cp-sheet-overlay">
       <div
         className="cp-sheet cp-saved-list"
         ref={sheetRef}
         role="region"
-        aria-label="Saved buildings"
+        aria-label="Saved Places"
         onScroll={() => setScrolled((sheetRef.current?.scrollTop ?? 0) > 0)}
       >
         <div className={`cp-sheet-bar${scrolled ? ' cp-sheet-bar--scrolled' : ''}`}>
           <div className="cp-sheet-title-row">
             <div className="cp-sheet-title-text">
-              <h2 className="cp-sheet-address">Saved</h2>
+              <h2 className="cp-sheet-address">Saved Places</h2>
             </div>
             <button
               className="cp-icon-btn cp-icon-btn--filled"
@@ -115,9 +128,9 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onTog
               <span className="material-symbols-outlined cp-saved-empty-icon" aria-hidden="true">
                 bookmark
               </span>
-              <p className="cp-saved-empty-title">No saved buildings yet</p>
+              <p className="cp-saved-empty-title">No saved places yet</p>
               <p className="cp-saved-empty-text">
-                Buildings you save appear here. Open a building on the map and tap Save to add it.
+                Places you save appear here. Open one on the map and tap Save to add it.
               </p>
             </div>
           ) : (
@@ -140,7 +153,7 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onTog
                       {parcel && <span className="cp-saved-row-context">{contextLine(parcel)}</span>}
                       <span className="cp-saved-row-meta">
                         {row.status === 'error'
-                          ? "Couldn't load this building"
+                          ? "Couldn't load this place"
                           : parcel
                             ? active === 0
                               ? 'No active permits'
@@ -154,14 +167,20 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onTog
                     <button
                       className={`cp-icon-btn cp-saved-toggle${isSaved ? ' cp-saved-toggle--on' : ''}`}
                       aria-pressed={isSaved}
-                      aria-label={isSaved ? `Remove ${title} from saved` : `Save ${title}`}
-                      title={isSaved ? 'Remove from saved' : 'Save'}
+                      aria-haspopup={isSaved ? 'dialog' : undefined}
+                      aria-label={isSaved ? `Delete ${title} from Places` : `Save ${title}`}
+                      title={isSaved ? 'Delete from Places' : 'Save'}
                       onClick={() => {
+                        if (isSaved) {
+                          setConfirmBbl(bbl);
+                          return;
+                        }
                         // Re-saving keeps the "new" baseline the row showed.
-                        if (!isSaved && row.status === 'ok') writeSeen(bbl, row.seen);
-                        onToggleSaved(bbl, !isSaved);
+                        if (row.status === 'ok') writeSeen(bbl, row.seen);
+                        onToggleSaved(bbl, true);
                       }}
                     >
+                      {/* Saved: filled bookmark with a check. Unsaved: outlined bookmark. */}
                       <span
                         className="material-symbols-outlined"
                         aria-hidden="true"
@@ -171,9 +190,32 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onTog
                             : "'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24",
                         }}
                       >
-                        bookmark
+                        {isSaved ? 'bookmark_added' : 'bookmark'}
                       </span>
                     </button>
+                    {confirmBbl === bbl && (
+                      <>
+                        <button
+                          className="cp-saved-confirm-backdrop"
+                          aria-label="Cancel"
+                          tabIndex={-1}
+                          onClick={() => setConfirmBbl(null)}
+                        />
+                        <div className="cp-saved-confirm" role="dialog" aria-label="Delete from Places?">
+                          <p className="cp-saved-confirm-title">Delete from Places?</p>
+                          <button
+                            ref={deleteBtnRef}
+                            className="cp-saved-confirm-delete"
+                            onClick={() => {
+                              setConfirmBbl(null);
+                              onToggleSaved(bbl, false);
+                            }}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </li>
                 );
               })}

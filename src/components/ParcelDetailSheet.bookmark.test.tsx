@@ -75,19 +75,21 @@ function Harness({ initial }: { initial: Parcel | null }) {
 
 const pill = () => document.querySelector('[data-cp-bookmark]') as HTMLButtonElement;
 const shown = () => ({
-  label: pill().textContent?.replace('bookmark', '').trim(),
+  label: pill().textContent?.replace(/bookmark(_added)?/, '').trim(),
+  // Saved: filled bookmark with a check. Not saved: outlined bookmark.
+  icon: pill().querySelector('.material-symbols-outlined')?.textContent,
   pressed: pill().getAttribute('aria-pressed'),
   active: pill().classList.contains('cp-pill--active'),
 });
-const SAVED = { label: 'Saved', pressed: 'true', active: true };
-const NOT_SAVED = { label: 'Save', pressed: 'false', active: false };
+const SAVED = { label: 'Saved', icon: 'bookmark_added', pressed: 'true', active: true };
+const NOT_SAVED = { label: 'Save', icon: 'bookmark', pressed: 'false', active: false };
 
 /** Every label the pill shows from now on, to catch a one-frame flicker. */
 function recordLabels(): string[] {
   const seen: string[] = [];
   const mo = new MutationObserver(() => {
     const p = pill();
-    if (p) seen.push(p.textContent?.replace('bookmark', '').trim() ?? '');
+    if (p) seen.push(p.textContent?.replace(/bookmark(_added)?/, '').trim() ?? '');
   });
   mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
   return seen;
