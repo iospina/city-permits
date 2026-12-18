@@ -1157,7 +1157,9 @@ ul {
 }
 
 .cp-section-body {
-  padding: 0 20px 14px;
+  /* 8px under the header, so the first card doesn't touch its bottom edge
+     (visible when the header is highlighted). */
+  padding: 8px 20px 14px;
 }
 
 .cp-section-animate {
