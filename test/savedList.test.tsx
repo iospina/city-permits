@@ -137,6 +137,8 @@ describe('SavedList', () => {
     fireEvent.click(screen.getByLabelText('Delete 200 West 20th St from Places'));
     expect(onDelete).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: 'Delete from Places?' })).toBeTruthy();
+    // Rendered outside the panel, which fits its content and would clip it (iPad, one place).
+    expect(screen.getByRole('dialog', { name: 'Delete from Places?' }).closest('.cp-sheet')).toBeNull();
     fireEvent.click(screen.getByText('Delete'));
     expect(onDelete).toHaveBeenCalledWith(B);
   });
