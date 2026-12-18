@@ -196,6 +196,20 @@ export default function MapView({
 
     map.addControl(new mapboxgl.NavigationControl(), 'top-right');
 
+    // The map layer is as tall as the large viewport, so on iPhone Safari
+    // the map runs under the floating address bar instead of a blank strip.
+    // The part below the visible area is map padding: centering, flyTo and
+    // fitBounds keep using the visible area.
+    const syncHiddenStrip = () => {
+      const layer = containerRef.current;
+      const app = layer?.closest<HTMLElement>('.cp-app');
+      if (!layer || !app) return;
+      const hidden = Math.max(0, layer.clientHeight - app.clientHeight);
+      map.setPadding({ top: 0, left: 0, right: 0, bottom: hidden });
+    };
+    syncHiddenStrip();
+    window.addEventListener('resize', syncHiddenStrip);
+
     // Source and layers are (re)added on every style load: the first load,
     // and each switch between the light and dark basemaps (story 19), since
     // setStyle drops custom sources and layers. Click handlers below are
@@ -366,6 +380,7 @@ export default function MapView({
 
     return () => {
       media?.removeEventListener?.('change', onSchemeChange);
+      window.removeEventListener('resize', syncHiddenStrip);
       map.remove();
       mapRef.current = null;
     };
@@ -413,7 +428,7 @@ export default function MapView({
   }, [userLocation]);
 
   return (
-    <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
+    <div className="cp-map-layer">
       <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
     </div>
   );

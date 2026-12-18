@@ -183,6 +183,27 @@ ul {
   overflow: hidden;
 }
 
+/* The map fills the large viewport (100vh), not just the visible area, so
+   on iPhone Safari it runs under the floating address bar instead of leaving
+   a strip of page background there. Fixed, so .cp-app's overflow doesn't
+   clip it. The extra height is map padding (MapView), and Mapbox's logo and
+   attribution are lifted back into the visible area. */
+.cp-map-layer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 100vh;
+  z-index: 0;
+}
+
+@supports (height: 100svh) {
+  .cp-map-layer .mapboxgl-ctrl-bottom-left,
+  .cp-map-layer .mapboxgl-ctrl-bottom-right {
+    bottom: calc(100vh - 100svh);
+  }
+}
+
 /* ---- Loading / error banners --------------------------------------------- */
 
 .cp-loading,
