@@ -6,7 +6,8 @@
 // shell, title bar and tokens as the parcel sheet.
 // ---------------------------------------------------------------------------
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Parcel } from '../types';
 import type { ParcelResolution } from '../hooks/useParcels';
 import { formatBorough, formatStreetAddress } from '../utils/formatters';
@@ -94,6 +95,31 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onDel
   const [confirmBbl, setConfirmBbl] = useState<string | null>(null);
   const confirmByKeyboard = useRef(false);
   const deleteBtnRef = useRef<HTMLButtonElement>(null);
+  // The popover renders in document.body, positioned from the bookmark
+  // button, so the panel (which fits its content and clips) can't hide it.
+  // It opens below the button, or above when there isn't room.
+  const anchorRef = useRef<HTMLElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [popoverPos, setPopoverPos] = useState<{ top: number; right: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!confirmBbl) {
+      setPopoverPos(null);
+      return;
+    }
+    const place = () => {
+      const anchor = anchorRef.current;
+      const pop = popoverRef.current;
+      if (!anchor) return;
+      const r = anchor.getBoundingClientRect();
+      const h = pop?.offsetHeight ?? 0;
+      const below = r.bottom - 6;
+      const top = below + h > window.innerHeight - 8 ? Math.max(8, r.top - h + 6) : below;
+      setPopoverPos({ top, right: Math.max(8, window.innerWidth - r.right + 4) });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [confirmBbl]);
   useEffect(() => {
     if (!confirmBbl) return;
     // Keyboard users land on Delete; a tap doesn't draw a focus ring.
@@ -181,6 +207,7 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onDel
                       title="Delete from Places"
                       onClick={(e) => {
                         confirmByKeyboard.current = e.detail === 0;
+                        anchorRef.current = e.currentTarget;
                         setConfirmBbl(bbl);
                       }}
                     >
@@ -193,7 +220,8 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onDel
                         bookmark_check
                       </span>
                     </button>
-                    {confirmBbl === bbl && (
+                    {confirmBbl === bbl &&
+                      createPortal(
                       <>
                         <button
                           className="cp-saved-confirm-backdrop"
@@ -201,7 +229,17 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onDel
                           tabIndex={-1}
                           onClick={() => setConfirmBbl(null)}
                         />
-                        <div className="cp-saved-confirm" role="dialog" aria-label="Delete from Places?">
+                        <div
+                          ref={popoverRef}
+                          className="cp-saved-confirm"
+                          role="dialog"
+                          aria-label="Delete from Places?"
+                          style={
+                            popoverPos
+                              ? { top: popoverPos.top, right: popoverPos.right }
+                              : { visibility: 'hidden' }
+                          }
+                        >
                           <p className="cp-saved-confirm-title">Delete from Places?</p>
                           <button
                             ref={deleteBtnRef}
@@ -215,7 +253,8 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onDel
                             Delete
                           </button>
                         </div>
-                      </>
+                      </>,
+                      document.body,
                     )}
                   </li>
                 );
