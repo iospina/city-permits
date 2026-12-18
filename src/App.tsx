@@ -41,6 +41,7 @@ import type { Bbox } from './services/dataService';
 import { setHydrating } from './services/hydration';
 import { useSavedParcels } from './hooks/useSavedParcels';
 import SavedList from './components/SavedList';
+import { useSheetHeightVar } from './hooks/useSheetHeightVar';
 import { markSeen, orderBySavedAt } from './services/savedMeta';
 import { track, AnalyticsEvents } from './services/analytics';
 
@@ -703,8 +704,18 @@ export default function App({ initialParcel = null }: AppProps = {}) {
     setSelectedParcel(null);
   }, []);
 
+  // Which sheet is open, if any; the credit line follows its height.
+  const appRef = useRef<HTMLDivElement>(null);
+  useSheetHeightVar(
+    appRef,
+    selectedParcel ? `p:${selectedParcel.parcelId}` : unavailableBbl ? `u:${unavailableBbl}` : savedListOpen ? 'saved' : null,
+  );
+
   return (
-    <div className={`cp-app${selectedParcel || unavailableBbl || savedListOpen ? ' cp-app--sheet-open' : ''}`}>
+    <div
+      ref={appRef}
+      className={`cp-app${selectedParcel || unavailableBbl || savedListOpen ? ' cp-app--sheet-open' : ''}`}
+    >
       {/* Map — always behind everything */}
       <MapView
         parcels={mappableParcels}

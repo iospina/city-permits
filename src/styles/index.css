@@ -1543,11 +1543,11 @@ ul {
     bottom: calc(max(20px, env(safe-area-inset-bottom)) + 52px);
   }
 
-  /* When the parcel sheet is open, the sheet's max-height is 65vh (see
-     .cp-sheet). Lift the attribution to sit 8px above the sheet's top
-     edge. Keep this in sync with .cp-sheet's max-height. */
+  /* With a sheet open, sit 8px above the sheet's top edge. Sheets fit
+     their content, so --cp-sheet-h is the open sheet's measured height
+     (useSheetHeightVar); 65vh, the sheet's max-height, is the fallback. */
   .cp-app--sheet-open .cp-attribution {
-    bottom: calc(65vh + 8px);
+    bottom: calc(var(--cp-sheet-h, 65vh) + 8px);
   }
 }
 
