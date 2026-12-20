@@ -223,7 +223,7 @@ export default function MapView({
         type: 'geojson',
         data: buildGeoJSON(parcelsRef.current, selectedParcelIdRef.current, savedParcelIdsRef.current),
         cluster: true,
-        clusterMaxZoom: 14,  // individual pins appear above zoom 14
+        clusterMaxZoom: CLUSTER_MAX_ZOOM,  // individual pins appear above zoom 14
         clusterRadius: 50,   // px — controls how aggressively nearby points merge
         // A cluster holding a saved place turns orange, so a saved place is
         // still visible when its marker is inside a dense area (story 27).
@@ -415,13 +415,13 @@ export default function MapView({
   // HTML markers, so they're never folded into a cluster, sit above the
   // clusters, and carry an accessible label. Rebuilt when the list, the
   // selection or the map changes; cheap at the handful most people save.
-  const savedMarkersRef = useRef<mapboxgl.Marker[]>([]);
+  const savedMarkersRef = useRef<{ bbl: string; marker: mapboxgl.Marker }[]>([]);
   const onSavedPlaceClickRef = useRef(onSavedPlaceClick);
   onSavedPlaceClickRef.current = onSavedPlaceClick;
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    savedMarkersRef.current.forEach((m) => m.remove());
+    savedMarkersRef.current.forEach((m) => m.marker.remove());
     savedMarkersRef.current = savedPlaces.map((place) => {
       const selected = place.bbl === selectedParcelId;
       const el = createSavedMarkerElement(place.label, selected);
@@ -429,12 +429,23 @@ export default function MapView({
         e.stopPropagation();
         onSavedPlaceClickRef.current?.(place.bbl);
       });
-      return new mapboxgl.Marker({ element: el, anchor: 'center' })
+      el.style.display = 'none'; // until we know it isn't in a cluster
+      const marker = new mapboxgl.Marker({ element: el, anchor: 'center' })
         .setLngLat([place.lng, place.lat])
         .addTo(map);
+      return { bbl: place.bbl, marker };
     });
+    const sync = () => syncSavedMarkerVisibility(map, savedMarkersRef.current, parcelsRef.current);
+    sync();
+    // Clusters change with zoom, panning (tiles) and new map data.
+    map.on('zoomend', sync);
+    map.on('moveend', sync);
+    map.on('idle', sync);
     return () => {
-      savedMarkersRef.current.forEach((m) => m.remove());
+      map.off('zoomend', sync);
+      map.off('moveend', sync);
+      map.off('idle', sync);
+      savedMarkersRef.current.forEach((m) => m.marker.remove());
       savedMarkersRef.current = [];
     };
   }, [savedPlaces, selectedParcelId]);
@@ -444,6 +455,34 @@ export default function MapView({
       <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
     </div>
   );
+}
+
+/** Zoom above which nothing clusters (matches the source's clusterMaxZoom). */
+const CLUSTER_MAX_ZOOM = 14;
+
+/**
+ * A saved place's bookmark shows only where its own point would: once it's
+ * out of any cluster. Until then the orange cluster holding it stands in
+ * (story 27). Places not in the map data (no active permits) show from the
+ * zoom where single points appear.
+ */
+export function syncSavedMarkerVisibility(
+  map: mapboxgl.Map,
+  markers: { bbl: string; marker: mapboxgl.Marker }[],
+  parcels: Parcel[],
+): void {
+  if (!markers.length || !map.getSource(SOURCE_ID)) return;
+  const unclustered = new Set(
+    map
+      .querySourceFeatures(SOURCE_ID, { filter: ['!', ['has', 'point_count']] })
+      .map((f) => String(f.properties?.parcelId)),
+  );
+  const inData = new Set(parcels.map((p) => p.parcelId));
+  const singlePointZoom = map.getZoom() > CLUSTER_MAX_ZOOM;
+  for (const { bbl, marker } of markers) {
+    const visible = inData.has(bbl) ? unclustered.has(bbl) : singlePointZoom;
+    marker.getElement().style.display = visible ? '' : 'none';
+  }
 }
 
 /**

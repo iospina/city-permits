@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('mapbox-gl', () => ({ default: {} }));
 
-import { createSavedMarkerElement } from '../src/components/MapView';
+import { createSavedMarkerElement, syncSavedMarkerVisibility } from '../src/components/MapView';
 import { useSavedPlaces } from '../src/hooks/useSavedPlaces';
 import { GEO_PREFIX, clearSavedMeta } from '../src/services/savedMeta';
 import type { Parcel } from '../src/types';
@@ -30,6 +30,36 @@ describe('bookmark marker', () => {
     const el = createSavedMarkerElement('281 11th Ave', true);
     expect(el.className).toBe('cp-saved-marker cp-saved-marker--selected');
     expect(el.textContent).toBe('bookmark_check');
+  });
+});
+
+describe('bookmark shows only once its point is out of a cluster', () => {
+  const fakeMap = (zoom: number, unclusteredIds: string[]) =>
+    ({
+      getSource: () => ({}),
+      getZoom: () => zoom,
+      querySourceFeatures: () => unclusteredIds.map((id) => ({ properties: { parcelId: id } })),
+    }) as never;
+  const markerFor = (bbl: string) => {
+    const el = document.createElement('button');
+    return { bbl, marker: { getElement: () => el } as never, el };
+  };
+
+  it('hides a saved place inside a cluster (the orange cluster stands in) and shows it once single', () => {
+    const m = markerFor('1006740001');
+    const data = [parcel('1006740001', -74.004, 40.75, '281 11TH AVENUE')];
+    syncSavedMarkerVisibility(fakeMap(12, []), [m], data);
+    expect(m.el.style.display).toBe('none');
+    syncSavedMarkerVisibility(fakeMap(15, ['1006740001']), [m], data);
+    expect(m.el.style.display).toBe('');
+  });
+
+  it('a saved place with no active permits shows from the zoom where single points appear', () => {
+    const m = markerFor('1000070035');
+    syncSavedMarkerVisibility(fakeMap(12, []), [m], []);
+    expect(m.el.style.display).toBe('none');
+    syncSavedMarkerVisibility(fakeMap(15, []), [m], []);
+    expect(m.el.style.display).toBe('');
   });
 });
 
