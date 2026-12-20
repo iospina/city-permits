@@ -42,6 +42,7 @@ import { setHydrating } from './services/hydration';
 import { useSavedParcels } from './hooks/useSavedParcels';
 import SavedList from './components/SavedList';
 import { useSheetHeightVar } from './hooks/useSheetHeightVar';
+import { useSavedPlaces } from './hooks/useSavedPlaces';
 import { markSeen, orderBySavedAt } from './services/savedMeta';
 import { track, AnalyticsEvents } from './services/analytics';
 
@@ -603,6 +604,26 @@ export default function App({ initialParcel = null }: AppProps = {}) {
     });
   }, [loadParcelByBbl]);
 
+  // ---- Saved places on the map (story 27) ----------------------------------
+  const parcelsWithSelection = useMemo(
+    () => (selectedParcel ? [...parcels, selectedParcel] : parcels),
+    [parcels, selectedParcel],
+  );
+  const savedPlaces = useSavedPlaces(savedParcelIds, parcelsWithSelection, resolveParcelByBbl);
+  const handleSavedPlaceClick = useCallback(
+    (bbl: string) => {
+      const loaded = parcelsWithSelection.find((p) => p.bbl === bbl);
+      if (loaded) {
+        handleMarkerClick(loaded);
+        return;
+      }
+      resolveParcelByBbl(bbl).then((r) => {
+        if (r.status === 'ok') handleMarkerClick(r.parcel);
+      });
+    },
+    [parcelsWithSelection, handleMarkerClick, resolveParcelByBbl],
+  );
+
   // ---- Search result selected ----------------------------------------------
   // Two-track resolution: NYC GeoSearch reverse lookup is the authoritative
   // resolver for "what BBL is at this lat/lng" — fixes cross-street filings
@@ -721,6 +742,8 @@ export default function App({ initialParcel = null }: AppProps = {}) {
         parcels={mappableParcels}
         selectedParcelId={selectedParcel?.parcelId ?? null}
         savedParcelIds={savedParcelIds}
+        savedPlaces={savedPlaces}
+        onSavedPlaceClick={handleSavedPlaceClick}
         userLocation={userLocation}
         onMarkerClick={handleMarkerClick}
         onMapReady={handleMapReady}

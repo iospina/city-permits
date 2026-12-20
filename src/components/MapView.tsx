@@ -16,13 +16,15 @@
 //   - The user-location dot is kept as an HTML Marker (single point, not
 //     part of permit data).
 //
+//   - Saved places are HTML Markers too: a round bookmark in the Saved
+//     Places colors, never clustered, drawn above the clusters (story 27).
+//
 //   - Selected state is encoded as a GeoJSON feature property (isSelected: 1)
 //     so Mapbox's data-driven paint handles the colour/size change without
 //     re-creating any DOM elements.
 //
 // Deferred (v2 polish pass):
 //   - Teardrop SVG sprite to replace circle pins
-//   - Amber "saved" state on the map (bookmarks still work in the sheet)
 //   - Heatmap layer at city scale (zoom < 11)
 // ---------------------------------------------------------------------------
 
@@ -39,11 +41,23 @@ import { track, AnalyticsEvents } from '../services/analytics';
 interface MapViewProps {
   parcels: Parcel[];
   selectedParcelId: string | null;
-  savedParcelIds?: Set<string>; // reserved for v2 amber saved-state
+  savedParcelIds?: Set<string>;
+  /** Saved places drawn as bookmark markers above everything (story 27). */
+  savedPlaces?: SavedPlace[];
   userLocation?: [number, number] | null; // [lng, lat]
   onMarkerClick: (parcel: Parcel) => void;
+  /** A saved place's bookmark marker was tapped (story 27). */
+  onSavedPlaceClick?: (bbl: string) => void;
   /** Exposed so App.tsx can call map.flyTo from search results. */
   onMapReady?: (map: mapboxgl.Map) => void;
+}
+
+/** A saved place on the map: where it is and what to call it (story 27). */
+export interface SavedPlace {
+  bbl: string;
+  lng: number;
+  lat: number;
+  label: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -59,15 +73,16 @@ const LAYER_CLUSTER_FILL  = 'clusters-fill';
 const LAYER_CLUSTER_COUNT = 'cluster-count';
 const LAYER_POINTS        = 'unclustered-point';
 
-// Point palette: Apple system blue and orange, in light and dark (story 19).
+// Point palette: Apple system blue, in light and dark (story 19). Saved
+// places are HTML bookmark markers; a cluster holding one is orange (story 27).
 // Selected states use Apple's increased-contrast variants of the same hues.
 // The basemap follows the system appearance too: Mapbox Light or Dark.
 interface MapTheme {
   style: string;
   blue: string;
   blueSelected: string;
+  /** Saved orange: clusters holding a saved place (story 27). */
   orange: string;
-  orangeSelected: string;
   stroke: string;
 }
 
@@ -77,7 +92,6 @@ const MAP_THEMES: Record<'light' | 'dark', MapTheme> = {
     blue: '#007AFF',
     blueSelected: '#0040DD',
     orange: '#FF9500',
-    orangeSelected: '#C93400',
     stroke: '#FFFFFF',
   },
   dark: {
@@ -85,7 +99,6 @@ const MAP_THEMES: Record<'light' | 'dark', MapTheme> = {
     blue: '#0A84FF',
     blueSelected: '#409CFF',
     orange: '#FF9F0A',
-    orangeSelected: '#FFB340',
     stroke: '#1C1C1E',
   },
 };
@@ -155,6 +168,8 @@ export default function MapView({
   parcels,
   selectedParcelId,
   savedParcelIds = new Set<string>(),
+  savedPlaces = [],
+  onSavedPlaceClick,
   userLocation,
   onMarkerClick,
   onMapReady,
@@ -208,21 +223,14 @@ export default function MapView({
         type: 'geojson',
         data: buildGeoJSON(parcelsRef.current, selectedParcelIdRef.current, savedParcelIdsRef.current),
         cluster: true,
-        clusterMaxZoom: 14,  // individual pins appear above zoom 14
+        clusterMaxZoom: CLUSTER_MAX_ZOOM,  // individual pins appear above zoom 14
         clusterRadius: 50,   // px — controls how aggressively nearby points merge
-        // Roll up saved count from individual points to cluster level.
-        // Any cluster containing at least one saved parcel gets savedCount > 0,
-        // which drives the orange colour expression on both cluster layers.
+        // A cluster holding a saved place turns orange, so a saved place is
+        // still visible when its marker is inside a dense area (story 27).
         clusterProperties: {
           savedCount: [
             ['+', ['accumulated'], ['get', 'savedCount']],
-            ['case',
-              ['any',
-                ['==', ['get', 'state'], 'saved'],
-                ['==', ['get', 'state'], 'selected-saved'],
-              ],
-              1, 0,
-            ],
+            ['case', ['in', ['get', 'state'], ['literal', ['saved', 'selected-saved']]], 1, 0],
           ],
         },
       });
@@ -230,7 +238,6 @@ export default function MapView({
       // -- Cluster outer halo (diffuse, ~22% opacity) ------------------------
       // Larger than the fill circle to create a soft glow effect.
       // Three size tiers based on point_count so big clusters read as heavier.
-      // Colour flips to orange if any saved parcel is inside the cluster.
       map.addLayer({
         id: LAYER_CLUSTER_HALO,
         type: 'circle',
@@ -284,30 +291,22 @@ export default function MapView({
       });
 
       // -- Individual unclustered points ------------------------------------
-      // Four states via data-driven match expressions:
-      //   selected       → larger, darker blue
-      //   saved          → orange
-      //   selected-saved → larger, darker orange
-      //   default        → standard blue
+      //   selected → larger, darker blue
+      //   default  → standard blue
+      // Saved parcels stay in the source (clusters count them) but get no
+      // dot: their bookmark marker stands in for it (story 27).
       map.addLayer({
         id: LAYER_POINTS,
         type: 'circle',
         source: SOURCE_ID,
-        filter: ['!', ['has', 'point_count']],
+        filter: [
+          'all',
+          ['!', ['has', 'point_count']],
+          ['!', ['in', ['get', 'state'], ['literal', ['saved', 'selected-saved']]]],
+        ],
         paint: {
-          'circle-color': [
-            'match', ['get', 'state'],
-            'selected',       t.blueSelected,
-            'saved',          t.orange,
-            'selected-saved', t.orangeSelected,
-            t.blue,
-          ],
-          'circle-radius': [
-            'match', ['get', 'state'],
-            'selected',       9,
-            'selected-saved', 9,
-            6,
-          ],
+          'circle-color': ['match', ['get', 'state'], 'selected', t.blueSelected, t.blue],
+          'circle-radius': ['match', ['get', 'state'], 'selected', 9, 6],
           'circle-stroke-width': 2,
           'circle-stroke-color': t.stroke,
           'circle-opacity': 1,
@@ -412,9 +411,98 @@ export default function MapView({
     }
   }, [userLocation]);
 
+  // ---- Saved places: bookmark markers (story 27) ---------------------------
+  // HTML markers, so they're never folded into a cluster, sit above the
+  // clusters, and carry an accessible label. Rebuilt when the list, the
+  // selection or the map changes; cheap at the handful most people save.
+  const savedMarkersRef = useRef<{ bbl: string; marker: mapboxgl.Marker }[]>([]);
+  const onSavedPlaceClickRef = useRef(onSavedPlaceClick);
+  onSavedPlaceClickRef.current = onSavedPlaceClick;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    savedMarkersRef.current.forEach((m) => m.marker.remove());
+    savedMarkersRef.current = savedPlaces.map((place) => {
+      const selected = place.bbl === selectedParcelId;
+      const el = createSavedMarkerElement(place.label, selected);
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onSavedPlaceClickRef.current?.(place.bbl);
+      });
+      el.style.display = 'none'; // until we know it isn't in a cluster
+      const marker = new mapboxgl.Marker({ element: el, anchor: 'center' })
+        .setLngLat([place.lng, place.lat])
+        .addTo(map);
+      return { bbl: place.bbl, marker };
+    });
+    const sync = () => syncSavedMarkerVisibility(map, savedMarkersRef.current, parcelsRef.current);
+    sync();
+    // Clusters change with zoom, panning (tiles) and new map data.
+    map.on('zoomend', sync);
+    map.on('moveend', sync);
+    map.on('idle', sync);
+    return () => {
+      map.off('zoomend', sync);
+      map.off('moveend', sync);
+      map.off('idle', sync);
+      savedMarkersRef.current.forEach((m) => m.marker.remove());
+      savedMarkersRef.current = [];
+    };
+  }, [savedPlaces, selectedParcelId]);
+
   return (
     <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
       <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
     </div>
   );
+}
+
+/** Zoom above which nothing clusters (matches the source's clusterMaxZoom). */
+const CLUSTER_MAX_ZOOM = 14;
+
+/**
+ * A saved place's bookmark shows only where its own point would: once it's
+ * out of any cluster. Until then the orange cluster holding it stands in
+ * (story 27). Places not in the map data (no active permits) show from the
+ * zoom where single points appear.
+ */
+export function syncSavedMarkerVisibility(
+  map: mapboxgl.Map,
+  markers: { bbl: string; marker: mapboxgl.Marker }[],
+  parcels: Parcel[],
+): void {
+  if (!markers.length || !map.getSource(SOURCE_ID)) return;
+  const unclustered = new Set(
+    map
+      .querySourceFeatures(SOURCE_ID, { filter: ['!', ['has', 'point_count']] })
+      .map((f) => String(f.properties?.parcelId)),
+  );
+  const inData = new Set(parcels.map((p) => p.parcelId));
+  const singlePointZoom = map.getZoom() > CLUSTER_MAX_ZOOM;
+  for (const { bbl, marker } of markers) {
+    const visible = inData.has(bbl) ? unclustered.has(bbl) : singlePointZoom;
+    marker.getElement().style.display = visible ? '' : 'none';
+  }
+}
+
+/**
+ * A saved place's marker: a round button with a filled bookmark (no check:
+ * that's for the list and the sheet), in the Saved orange of the list's
+ * bookmark circle. Selected: larger, solid orange (story 27).
+ */
+export function createSavedMarkerElement(label: string, selected: boolean): HTMLButtonElement {
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.className = `cp-saved-marker${selected ? ' cp-saved-marker--selected' : ''}`;
+  el.setAttribute('aria-label', `Saved place: ${label}`);
+  el.title = label;
+  const icon = document.createElement('span');
+  icon.className = 'material-symbols-outlined';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.style.fontVariationSettings = "'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20";
+  // Plain filled bookmark on the map; the check is for the list and the
+  // sheet, where it confirms the save (like Google Maps).
+  icon.textContent = 'bookmark';
+  el.appendChild(icon);
+  return el;
 }

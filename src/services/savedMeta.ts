@@ -21,6 +21,8 @@ import { isPermitActive } from './permitStatus';
 
 export const SAVED_AT_PREFIX = 'cp_saved_at_';
 export const SEEN_PREFIX = 'cp_seen_';
+/** Where a saved place is, so its map marker shows without a lookup (story 27). */
+export const GEO_PREFIX = 'cp_geo_';
 
 function get(key: string): string | null {
   try {
@@ -89,6 +91,26 @@ export function markSeen(parcel: Parcel): void {
 export function clearSavedMeta(bbl: string): void {
   remove(SAVED_AT_PREFIX + bbl);
   remove(SEEN_PREFIX + bbl);
+  remove(GEO_PREFIX + bbl);
+}
+
+export interface SavedGeo {
+  lng: number;
+  lat: number;
+  label: string;
+}
+
+export function readSavedGeo(bbl: string): SavedGeo | null {
+  try {
+    const g = JSON.parse(get(GEO_PREFIX + bbl) ?? 'null');
+    return g && Number.isFinite(g.lng) && Number.isFinite(g.lat) && typeof g.label === 'string' ? g : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSavedGeo(bbl: string, geo: SavedGeo): void {
+  set(GEO_PREFIX + bbl, JSON.stringify(geo));
 }
 
 /** Most recently saved first; parcels saved before story 22 (no date) last. */
