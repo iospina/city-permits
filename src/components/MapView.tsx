@@ -74,13 +74,15 @@ const LAYER_CLUSTER_COUNT = 'cluster-count';
 const LAYER_POINTS        = 'unclustered-point';
 
 // Point palette: Apple system blue, in light and dark (story 19). Saved
-// places are HTML bookmark markers, not part of this layer (story 27).
+// places are HTML bookmark markers; a cluster holding one is orange (story 27).
 // Selected states use Apple's increased-contrast variants of the same hues.
 // The basemap follows the system appearance too: Mapbox Light or Dark.
 interface MapTheme {
   style: string;
   blue: string;
   blueSelected: string;
+  /** Saved orange: clusters holding a saved place (story 27). */
+  orange: string;
   stroke: string;
 }
 
@@ -89,12 +91,14 @@ const MAP_THEMES: Record<'light' | 'dark', MapTheme> = {
     style: 'mapbox://styles/mapbox/light-v11',
     blue: '#007AFF',
     blueSelected: '#0040DD',
+    orange: '#FF9500',
     stroke: '#FFFFFF',
   },
   dark: {
     style: 'mapbox://styles/mapbox/dark-v11',
     blue: '#0A84FF',
     blueSelected: '#409CFF',
+    orange: '#FF9F0A',
     stroke: '#1C1C1E',
   },
 };
@@ -221,6 +225,14 @@ export default function MapView({
         cluster: true,
         clusterMaxZoom: 14,  // individual pins appear above zoom 14
         clusterRadius: 50,   // px — controls how aggressively nearby points merge
+        // A cluster holding a saved place turns orange, so a saved place is
+        // still visible when its marker is inside a dense area (story 27).
+        clusterProperties: {
+          savedCount: [
+            ['+', ['accumulated'], ['get', 'savedCount']],
+            ['case', ['in', ['get', 'state'], ['literal', ['saved', 'selected-saved']]], 1, 0],
+          ],
+        },
       });
 
       // -- Cluster outer halo (diffuse, ~22% opacity) ------------------------
@@ -232,7 +244,7 @@ export default function MapView({
         source: SOURCE_ID,
         filter: ['has', 'point_count'],
         paint: {
-          'circle-color': t.blue,
+          'circle-color': ['case', ['>', ['get', 'savedCount'], 0], t.orange, t.blue],
           'circle-opacity': 0.22,
           'circle-radius': [
             'step', ['get', 'point_count'],
@@ -250,7 +262,7 @@ export default function MapView({
         source: SOURCE_ID,
         filter: ['has', 'point_count'],
         paint: {
-          'circle-color': t.blue,
+          'circle-color': ['case', ['>', ['get', 'savedCount'], 0], t.orange, t.blue],
           'circle-opacity': 0.65,
           'circle-radius': [
             'step', ['get', 'point_count'],
@@ -436,8 +448,8 @@ export default function MapView({
 
 /**
  * A saved place's marker: a round button with the filled bookmark-with-check
- * used in the Saved Places list and on the sheet, in the same colors as the
- * list's bookmark circle. Selected: larger, colors inverted (story 27).
+ * used in the Saved Places list and on the sheet, in the Saved orange of the
+ * list's bookmark circle. Selected: larger, solid orange (story 27).
  */
 export function createSavedMarkerElement(label: string, selected: boolean): HTMLButtonElement {
   const el = document.createElement('button');
