@@ -486,9 +486,9 @@ export function syncSavedMarkerVisibility(
 }
 
 /**
- * A saved place's marker: a round button with the filled bookmark-with-check
- * used in the Saved Places list and on the sheet, in the Saved orange of the
- * list's bookmark circle. Selected: larger, solid orange (story 27).
+ * A saved place's marker: a round button with a filled bookmark (no check:
+ * that's for the list and the sheet), in the Saved orange of the list's
+ * bookmark circle. Selected: larger, solid orange (story 27).
  */
 export function createSavedMarkerElement(label: string, selected: boolean): HTMLButtonElement {
   const el = document.createElement('button');
@@ -500,7 +500,9 @@ export function createSavedMarkerElement(label: string, selected: boolean): HTML
   icon.className = 'material-symbols-outlined';
   icon.setAttribute('aria-hidden', 'true');
   icon.style.fontVariationSettings = "'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20";
-  icon.textContent = 'bookmark_check';
+  // Plain filled bookmark on the map; the check is for the list and the
+  // sheet, where it confirms the save (like Google Maps).
+  icon.textContent = 'bookmark';
   el.appendChild(icon);
   return el;
 }

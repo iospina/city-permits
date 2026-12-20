@@ -16,20 +16,20 @@ const parcel = (bbl: string, lng: number, lat: number, address: string) =>
 afterEach(() => localStorage.clear());
 
 describe('bookmark marker', () => {
-  it('is a button with the filled bookmark-with-check and the address as its label', () => {
+  it('is a button with a filled bookmark, no check, and the address as its label', () => {
     const el = createSavedMarkerElement('281 11th Ave', false);
     expect(el.tagName).toBe('BUTTON');
     expect(el.getAttribute('aria-label')).toBe('Saved place: 281 11th Ave');
     expect(el.className).toBe('cp-saved-marker');
     const icon = el.querySelector('.material-symbols-outlined') as HTMLElement;
-    expect(icon.textContent).toBe('bookmark_check');
+    expect(icon.textContent).toBe('bookmark');
     expect(icon.style.fontVariationSettings).toContain("'FILL' 1");
   });
 
   it('shows the selected state, still with the bookmark', () => {
     const el = createSavedMarkerElement('281 11th Ave', true);
     expect(el.className).toBe('cp-saved-marker cp-saved-marker--selected');
-    expect(el.textContent).toBe('bookmark_check');
+    expect(el.textContent).toBe('bookmark');
   });
 });
 

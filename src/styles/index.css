@@ -1826,8 +1826,8 @@ ul {
 }
 
 /* ---- Saved places on the map (story 27) ------------------------------------
-   The Saved Places list's bookmark circle, as a map marker: same icon
-   (filled bookmark with a check) and Saved orange. Selected: larger, solid
+   The Saved Places list's bookmark circle, as a map marker: a filled
+   bookmark (the check stays in the list and sheet) in the Saved orange. Selected: larger, solid
    orange. */
 .cp-saved-marker {
   width: 32px;
