@@ -16,13 +16,15 @@
 //   - The user-location dot is kept as an HTML Marker (single point, not
 //     part of permit data).
 //
+//   - Saved places are HTML Markers too: a round bookmark in the Saved
+//     Places colors, never clustered, drawn above the clusters (story 27).
+//
 //   - Selected state is encoded as a GeoJSON feature property (isSelected: 1)
 //     so Mapbox's data-driven paint handles the colour/size change without
 //     re-creating any DOM elements.
 //
 // Deferred (v2 polish pass):
 //   - Teardrop SVG sprite to replace circle pins
-//   - Amber "saved" state on the map (bookmarks still work in the sheet)
 //   - Heatmap layer at city scale (zoom < 11)
 // ---------------------------------------------------------------------------
 
@@ -39,11 +41,23 @@ import { track, AnalyticsEvents } from '../services/analytics';
 interface MapViewProps {
   parcels: Parcel[];
   selectedParcelId: string | null;
-  savedParcelIds?: Set<string>; // reserved for v2 amber saved-state
+  savedParcelIds?: Set<string>;
+  /** Saved places drawn as bookmark markers above everything (story 27). */
+  savedPlaces?: SavedPlace[];
   userLocation?: [number, number] | null; // [lng, lat]
   onMarkerClick: (parcel: Parcel) => void;
+  /** A saved place's bookmark marker was tapped (story 27). */
+  onSavedPlaceClick?: (bbl: string) => void;
   /** Exposed so App.tsx can call map.flyTo from search results. */
   onMapReady?: (map: mapboxgl.Map) => void;
+}
+
+/** A saved place on the map: where it is and what to call it (story 27). */
+export interface SavedPlace {
+  bbl: string;
+  lng: number;
+  lat: number;
+  label: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -59,15 +73,14 @@ const LAYER_CLUSTER_FILL  = 'clusters-fill';
 const LAYER_CLUSTER_COUNT = 'cluster-count';
 const LAYER_POINTS        = 'unclustered-point';
 
-// Point palette: Apple system blue and orange, in light and dark (story 19).
+// Point palette: Apple system blue, in light and dark (story 19). Saved
+// places are HTML bookmark markers, not part of this layer (story 27).
 // Selected states use Apple's increased-contrast variants of the same hues.
 // The basemap follows the system appearance too: Mapbox Light or Dark.
 interface MapTheme {
   style: string;
   blue: string;
   blueSelected: string;
-  orange: string;
-  orangeSelected: string;
   stroke: string;
 }
 
@@ -76,16 +89,12 @@ const MAP_THEMES: Record<'light' | 'dark', MapTheme> = {
     style: 'mapbox://styles/mapbox/light-v11',
     blue: '#007AFF',
     blueSelected: '#0040DD',
-    orange: '#FF9500',
-    orangeSelected: '#C93400',
     stroke: '#FFFFFF',
   },
   dark: {
     style: 'mapbox://styles/mapbox/dark-v11',
     blue: '#0A84FF',
     blueSelected: '#409CFF',
-    orange: '#FF9F0A',
-    orangeSelected: '#FFB340',
     stroke: '#1C1C1E',
   },
 };
@@ -155,6 +164,8 @@ export default function MapView({
   parcels,
   selectedParcelId,
   savedParcelIds = new Set<string>(),
+  savedPlaces = [],
+  onSavedPlaceClick,
   userLocation,
   onMarkerClick,
   onMapReady,
@@ -210,34 +221,18 @@ export default function MapView({
         cluster: true,
         clusterMaxZoom: 14,  // individual pins appear above zoom 14
         clusterRadius: 50,   // px — controls how aggressively nearby points merge
-        // Roll up saved count from individual points to cluster level.
-        // Any cluster containing at least one saved parcel gets savedCount > 0,
-        // which drives the orange colour expression on both cluster layers.
-        clusterProperties: {
-          savedCount: [
-            ['+', ['accumulated'], ['get', 'savedCount']],
-            ['case',
-              ['any',
-                ['==', ['get', 'state'], 'saved'],
-                ['==', ['get', 'state'], 'selected-saved'],
-              ],
-              1, 0,
-            ],
-          ],
-        },
       });
 
       // -- Cluster outer halo (diffuse, ~22% opacity) ------------------------
       // Larger than the fill circle to create a soft glow effect.
       // Three size tiers based on point_count so big clusters read as heavier.
-      // Colour flips to orange if any saved parcel is inside the cluster.
       map.addLayer({
         id: LAYER_CLUSTER_HALO,
         type: 'circle',
         source: SOURCE_ID,
         filter: ['has', 'point_count'],
         paint: {
-          'circle-color': ['case', ['>', ['get', 'savedCount'], 0], t.orange, t.blue],
+          'circle-color': t.blue,
           'circle-opacity': 0.22,
           'circle-radius': [
             'step', ['get', 'point_count'],
@@ -255,7 +250,7 @@ export default function MapView({
         source: SOURCE_ID,
         filter: ['has', 'point_count'],
         paint: {
-          'circle-color': ['case', ['>', ['get', 'savedCount'], 0], t.orange, t.blue],
+          'circle-color': t.blue,
           'circle-opacity': 0.65,
           'circle-radius': [
             'step', ['get', 'point_count'],
@@ -284,30 +279,22 @@ export default function MapView({
       });
 
       // -- Individual unclustered points ------------------------------------
-      // Four states via data-driven match expressions:
-      //   selected       → larger, darker blue
-      //   saved          → orange
-      //   selected-saved → larger, darker orange
-      //   default        → standard blue
+      //   selected → larger, darker blue
+      //   default  → standard blue
+      // Saved parcels stay in the source (clusters count them) but get no
+      // dot: their bookmark marker stands in for it (story 27).
       map.addLayer({
         id: LAYER_POINTS,
         type: 'circle',
         source: SOURCE_ID,
-        filter: ['!', ['has', 'point_count']],
+        filter: [
+          'all',
+          ['!', ['has', 'point_count']],
+          ['!', ['in', ['get', 'state'], ['literal', ['saved', 'selected-saved']]]],
+        ],
         paint: {
-          'circle-color': [
-            'match', ['get', 'state'],
-            'selected',       t.blueSelected,
-            'saved',          t.orange,
-            'selected-saved', t.orangeSelected,
-            t.blue,
-          ],
-          'circle-radius': [
-            'match', ['get', 'state'],
-            'selected',       9,
-            'selected-saved', 9,
-            6,
-          ],
+          'circle-color': ['match', ['get', 'state'], 'selected', t.blueSelected, t.blue],
+          'circle-radius': ['match', ['get', 'state'], 'selected', 9, 6],
           'circle-stroke-width': 2,
           'circle-stroke-color': t.stroke,
           'circle-opacity': 1,
@@ -412,9 +399,57 @@ export default function MapView({
     }
   }, [userLocation]);
 
+  // ---- Saved places: bookmark markers (story 27) ---------------------------
+  // HTML markers, so they're never folded into a cluster, sit above the
+  // clusters, and carry an accessible label. Rebuilt when the list, the
+  // selection or the map changes; cheap at the handful most people save.
+  const savedMarkersRef = useRef<mapboxgl.Marker[]>([]);
+  const onSavedPlaceClickRef = useRef(onSavedPlaceClick);
+  onSavedPlaceClickRef.current = onSavedPlaceClick;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    savedMarkersRef.current.forEach((m) => m.remove());
+    savedMarkersRef.current = savedPlaces.map((place) => {
+      const selected = place.bbl === selectedParcelId;
+      const el = createSavedMarkerElement(place.label, selected);
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onSavedPlaceClickRef.current?.(place.bbl);
+      });
+      return new mapboxgl.Marker({ element: el, anchor: 'center' })
+        .setLngLat([place.lng, place.lat])
+        .addTo(map);
+    });
+    return () => {
+      savedMarkersRef.current.forEach((m) => m.remove());
+      savedMarkersRef.current = [];
+    };
+  }, [savedPlaces, selectedParcelId]);
+
   return (
     <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
       <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
     </div>
   );
+}
+
+/**
+ * A saved place's marker: a round button with the filled bookmark-with-check
+ * used in the Saved Places list and on the sheet, in the same colors as the
+ * list's bookmark circle. Selected: larger, colors inverted (story 27).
+ */
+export function createSavedMarkerElement(label: string, selected: boolean): HTMLButtonElement {
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.className = `cp-saved-marker${selected ? ' cp-saved-marker--selected' : ''}`;
+  el.setAttribute('aria-label', `Saved place: ${label}`);
+  el.title = label;
+  const icon = document.createElement('span');
+  icon.className = 'material-symbols-outlined';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.style.fontVariationSettings = "'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20";
+  icon.textContent = 'bookmark_check';
+  el.appendChild(icon);
+  return el;
 }

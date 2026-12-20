@@ -39,6 +39,9 @@
   --cp-tile-hover: #d3e3fd;
   --cp-tile-saved: #c2e7ff;
   --cp-tile-saved-hover: #a8dbff;
+  /* Saved place marker on the map (story 27): the list's bookmark circle,
+     made opaque (dark mode's tile is translucent over the sheet). */
+  --cp-marker-saved: #c2e7ff;
   --cp-saved-ui: #c93400;
   --cp-on-saved: #ffffff;
   /* Story 25 summary card: Building Reports' gradient, blue to warm. */
@@ -93,6 +96,8 @@
     --cp-tile-hover: rgba(168, 199, 250, 0.22);
     --cp-tile-saved: rgba(168, 199, 250, 0.26);
     --cp-tile-saved-hover: rgba(168, 199, 250, 0.32);
+    /* --cp-tile-saved over the sheet (#202124), opaque. */
+    --cp-marker-saved: #434c5c;
     --cp-saved-ui: #ff9f0a;
     --cp-on-saved: #202124;
     --cp-summary-from: #2B3442;
@@ -1813,4 +1818,44 @@ ul {
 .cp-unavailable-text {
   font-size: 14px;
   color: var(--cp-icon);
+}
+
+/* ---- Saved places on the map (story 27) ------------------------------------
+   The Saved Places list's bookmark circle, as a map marker: same icon
+   (filled bookmark with a check) and colors. Selected: larger, inverted. */
+.cp-saved-marker {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 2px solid var(--cp-surface);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--cp-marker-saved);
+  color: var(--cp-accent-text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  z-index: 1;
+}
+
+.cp-saved-marker .material-symbols-outlined {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.cp-saved-marker--selected {
+  width: 40px;
+  height: 40px;
+  background: var(--cp-accent-text);
+  color: var(--cp-surface);
+  z-index: 2;
+}
+
+.cp-saved-marker--selected .material-symbols-outlined {
+  font-size: 22px;
+}
+
+.cp-saved-marker:focus-visible {
+  outline: 2px solid var(--cp-focus);
+  outline-offset: 2px;
 }
