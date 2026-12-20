@@ -6,7 +6,7 @@
 // the place's own lookup, once, and are remembered in localStorage.
 // ---------------------------------------------------------------------------
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Parcel } from '../types';
 import type { ParcelResolution } from './useParcels';
 import type { SavedPlace } from '../components/MapView';
@@ -32,6 +32,8 @@ export function useSavedPlaces(
 ): SavedPlace[] {
   // Places looked up in this session, by BBL.
   const [found, setFound] = useState<Record<string, SavedGeo>>({});
+  // Each place is looked up at most once per session, whatever re-renders.
+  const requested = useRef(new Set<string>());
 
   const loadedByBbl = useMemo(() => {
     const m = new Map<string, Parcel>();
@@ -40,7 +42,6 @@ export function useSavedPlaces(
   }, [loaded, savedIds]);
 
   useEffect(() => {
-    let cancelled = false;
     for (const bbl of savedIds) {
       const parcel = loadedByBbl.get(bbl);
       if (parcel) {
@@ -48,20 +49,17 @@ export function useSavedPlaces(
         if (g) writeSavedGeo(bbl, g);
         continue;
       }
-      if (found[bbl] || readSavedGeo(bbl)) continue;
+      if (requested.current.has(bbl) || readSavedGeo(bbl)) continue;
+      requested.current.add(bbl);
       resolve(bbl).then((r) => {
-        if (cancelled || r.status !== 'ok') return;
+        if (r.status === 'error') requested.current.delete(bbl); // retry on a later change
+        if (r.status !== 'ok') return;
         const g = geoOf(bbl, r.parcel);
         if (!g) return;
         writeSavedGeo(bbl, g);
         setFound((f) => ({ ...f, [bbl]: g }));
       });
     }
-    return () => {
-      cancelled = true;
-    };
-    // `found` is read, not a trigger: a lookup finishing shouldn't start more.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedIds, loadedByBbl, resolve]);
 
   return useMemo(() => {
