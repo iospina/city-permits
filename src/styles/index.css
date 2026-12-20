@@ -158,15 +158,41 @@
   padding: 0;
 }
 
+/* iPhone Safari (iOS 26) draws neither fixed content nor, in portrait,
+   viewport-fit=cover pages under its floating address bar; it shows the
+   page background there. Paint that strip in the map's land color, so it
+   reads as the map, and in the sheet's color while a sheet is open. */
+html {
+  background: #f7f7f8; /* Mapbox Light land: hsl(220, 1%, 97%) */
+}
+
+html:has(.cp-app--sheet-open) {
+  background: var(--cp-surface);
+}
+
+@media (prefers-color-scheme: dark) {
+  html {
+    background: #292929; /* Mapbox Dark land: hsl(0, 0%, 16%) */
+  }
+
+  html:has(.cp-app--sheet-open) {
+    background: var(--cp-surface);
+  }
+}
+
 html,
 body,
 #root {
   color: var(--cp-text);
-  background: var(--cp-surface);
   height: 100%;
   width: 100%;
   font-family: 'Roboto', sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+body,
+#root {
+  background: var(--cp-surface);
 }
 
 button {
