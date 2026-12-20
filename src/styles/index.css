@@ -39,6 +39,8 @@
   --cp-tile-hover: #d3e3fd;
   /* Saved is orange everywhere (story 27): the sheet's Saved pill, the
      Saved Places list's bookmark circle, map markers and clusters. */
+  /* The basemap's land color (Mapbox Light: hsl(220, 1%, 97%)). */
+  --cp-map-land: #f7f7f8;
   --cp-tile-saved: #ffe5cc;
   --cp-tile-saved-hover: #ffd8b3;
   --cp-saved-text: #b02f00; /* 5.3:1 on --cp-tile-saved */
@@ -97,6 +99,8 @@
     --cp-accent-text: #a8c7fa;
     --cp-tile: rgba(168, 199, 250, 0.16);
     --cp-tile-hover: rgba(168, 199, 250, 0.22);
+    /* Mapbox Dark land: hsl(0, 0%, 16%). */
+    --cp-map-land: #292929;
     --cp-tile-saved: rgba(255, 159, 10, 0.22);
     --cp-tile-saved-hover: rgba(255, 159, 10, 0.3);
     --cp-saved-text: #ff9f0a; /* 5:1 on --cp-tile-saved over the sheet */
@@ -163,21 +167,11 @@
    page background there. Paint that strip in the map's land color, so it
    reads as the map, and in the sheet's color while a sheet is open. */
 html {
-  background: #f7f7f8; /* Mapbox Light land: hsl(220, 1%, 97%) */
+  background: var(--cp-map-land);
 }
 
 html:has(.cp-app--sheet-open) {
   background: var(--cp-surface);
-}
-
-@media (prefers-color-scheme: dark) {
-  html {
-    background: #292929; /* Mapbox Dark land: hsl(0, 0%, 16%) */
-  }
-
-  html:has(.cp-app--sheet-open) {
-    background: var(--cp-surface);
-  }
 }
 
 html,
