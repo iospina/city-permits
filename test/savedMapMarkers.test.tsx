@@ -55,6 +55,13 @@ describe('where saved places are', () => {
     expect(resolve).toHaveBeenCalledTimes(1);
   });
 
+  it('labels padded DOB street names with single spaces', () => {
+    const { result } = renderHook(() =>
+      useSavedPlaces(new Set(['1011190008']), [parcel('1011190008', -73.98, 40.77, '77 WEST   66 STREET')], vi.fn()),
+    );
+    expect(result.current[0].label).not.toMatch(/\s{2}/);
+  });
+
   it('shows remembered places right away on the next visit', () => {
     localStorage.setItem(GEO_PREFIX + '1000070035', JSON.stringify({ lng: -74.011, lat: 40.703, label: '54 Pearl St' }));
     const resolve = vi.fn();

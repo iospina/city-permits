@@ -15,7 +15,8 @@ import { findVenueAliasByBbl } from '../services/venueAliases';
 import { formatStreetAddress } from '../utils/formatters';
 
 export function placeLabel(bbl: string, parcel: Parcel): string {
-  return findVenueAliasByBbl(bbl)?.name ?? formatStreetAddress(parcel.displayAddress);
+  // DOB pads some street names ("WEST   66 STREET"); one space for the label.
+  return findVenueAliasByBbl(bbl)?.name ?? formatStreetAddress(parcel.displayAddress).replace(/\s+/g, ' ').trim();
 }
 
 function geoOf(bbl: string, parcel: Parcel): SavedGeo | null {
