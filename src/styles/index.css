@@ -1550,15 +1550,28 @@ ul {
 /* Mobile-only: lift attribution above the bottom bar (tighter spacing
    than before so the gap between attribution and search bar feels right). */
 @media (max-width: 767px) {
-  .cp-attribution {
+  /* Mapbox's logo and (i) sit just above the search bar, not under it;
+     the credit line goes one row higher. */
+  .mapboxgl-ctrl-bottom-left,
+  .mapboxgl-ctrl-bottom-right {
     bottom: calc(max(20px, env(safe-area-inset-bottom)) + 52px);
   }
 
-  /* With a sheet open, sit 8px above the sheet's top edge. Sheets fit
-     their content, so --cp-sheet-h is the open sheet's measured height
-     (useSheetHeightVar); 65vh, the sheet's max-height, is the fallback. */
+  .cp-attribution {
+    bottom: calc(max(20px, env(safe-area-inset-bottom)) + 52px + 34px);
+  }
+
+  /* With a sheet open, the same stack sits above the sheet's top edge.
+     Sheets fit their content, so --cp-sheet-h is the open sheet's measured
+     height (useSheetHeightVar); 65vh, the sheet's max-height, is the
+     fallback. */
+  .cp-app--sheet-open .mapboxgl-ctrl-bottom-left,
+  .cp-app--sheet-open .mapboxgl-ctrl-bottom-right {
+    bottom: var(--cp-sheet-h, 65vh);
+  }
+
   .cp-app--sheet-open .cp-attribution {
-    bottom: calc(var(--cp-sheet-h, 65vh) + 8px);
+    bottom: calc(var(--cp-sheet-h, 65vh) + 8px + 34px);
   }
 }
 
