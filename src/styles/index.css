@@ -1550,14 +1550,19 @@ ul {
 /* Mobile-only: lift attribution above the bottom bar (tighter spacing
    than before so the gap between attribution and search bar feels right). */
 @media (max-width: 767px) {
-  /* The credit line sits just above the search bar, and Mapbox's logo and
-     (i) one row higher, so the search bar covers neither. */
+  /* The credit line sits just above the search bar with Mapbox's (i) on
+     the same row at the right, and Mapbox's logo one row higher, so the
+     search bar covers none of them. The (i) is 4px taller than the credit
+     chip, so it starts 2px lower to line up. */
   .cp-attribution {
     bottom: calc(max(20px, env(safe-area-inset-bottom)) + 52px);
   }
 
-  .mapboxgl-ctrl-bottom-left,
   .mapboxgl-ctrl-bottom-right {
+    bottom: calc(max(20px, env(safe-area-inset-bottom)) + 52px - 2px);
+  }
+
+  .mapboxgl-ctrl-bottom-left {
     bottom: calc(max(20px, env(safe-area-inset-bottom)) + 52px + 24px);
   }
 
@@ -1569,8 +1574,11 @@ ul {
     bottom: calc(var(--cp-sheet-h, 65vh) + 8px);
   }
 
-  .cp-app--sheet-open .mapboxgl-ctrl-bottom-left,
   .cp-app--sheet-open .mapboxgl-ctrl-bottom-right {
+    bottom: calc(var(--cp-sheet-h, 65vh) + 8px - 2px);
+  }
+
+  .cp-app--sheet-open .mapboxgl-ctrl-bottom-left {
     bottom: calc(var(--cp-sheet-h, 65vh) + 8px + 24px);
   }
 }
