@@ -187,10 +187,39 @@ describe('Saved list in the app', () => {
     // Opening the sheet records the permits as seen.
     expect(localStorage.getItem(SEEN_PREFIX + A)).toBe('2026-11-25');
 
+    // Closing the sheet goes back to the list (story 28), new tag cleared.
     fireEvent.click(screen.getByLabelText('Close'));
-    fireEvent.click(screen.getByLabelText('Saved Places, 2'));
     await waitFor(() => expect(screen.getAllByText(/active permit/)).toHaveLength(2));
+    expect(screen.getByRole('region', { name: 'Saved Places' })).toBeTruthy();
     expect(screen.queryByText('1 new')).toBeNull();
+  });
+
+  it('a place removed from its sheet is gone from the list it returns to (story 28)', async () => {
+    save(A, '2026-12-10T10:00:00Z', '2026-11-01');
+    save(B, '2026-12-01T10:00:00Z', '2026-11-01');
+    render(<App />);
+    fireEvent.click(screen.getByLabelText('Saved Places, 2'));
+    await waitFor(() => expect(screen.getByText('100 West 20th St')).toBeTruthy());
+    fireEvent.click(screen.getByText('100 West 20th St'));
+    await waitFor(() => expect(document.querySelector('[data-cp-bookmark]')?.getAttribute('aria-pressed')).toBe('true'));
+    fireEvent.click(document.querySelector('[data-cp-bookmark]') as HTMLElement);
+    fireEvent.click(screen.getByLabelText('Close'));
+    await waitFor(() => expect(screen.getByText('200 West 20th St')).toBeTruthy());
+    expect(screen.queryByText('100 West 20th St')).toBeNull();
+  });
+
+  it('closing the list, or a sheet opened another way, goes back to the map (story 28)', async () => {
+    save(A, '2026-12-10T10:00:00Z', '2026-11-01');
+    window.history.replaceState(null, '', `/parcel/${A}`);
+    render(<App />);
+    await waitFor(() => expect(document.querySelector('[data-cp-bookmark]')).toBeTruthy());
+    fireEvent.click(screen.getByLabelText('Close'));
+    expect(screen.queryByRole('region', { name: 'Saved Places' })).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('Saved Places, 1'));
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Saved Places' })).toBeTruthy());
+    fireEvent.click(screen.getAllByLabelText('Close').at(-1) as HTMLElement);
+    expect(screen.queryByRole('region', { name: 'Saved Places' })).toBeNull();
   });
 
   it('deleting asks first, then takes the place off the list', async () => {

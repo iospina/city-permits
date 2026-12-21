@@ -29,6 +29,8 @@ interface SavedListProps {
   /** Unsaves a place, after "Delete from Places?" is confirmed. */
   onDelete: (bbl: string) => void;
   onClose: () => void;
+  /** Holds the list's scroll position across openings (story 28). */
+  scrollRef?: { current: number };
 }
 
 function activeCount(parcel: Parcel, now = new Date()): number {
@@ -47,7 +49,14 @@ function contextLine(parcel: Parcel): string {
   return [parcel.nta, parcel.borough].filter(Boolean).map((s) => formatBorough(s)).join(', ');
 }
 
-export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onDelete, onClose }: SavedListProps) {
+export default function SavedList({
+  savedIds,
+  resolveParcel,
+  onOpenParcel,
+  onDelete,
+  onClose,
+  scrollRef,
+}: SavedListProps) {
   // The rows are the places saved when the list opened. Deleting one (after
   // confirming) takes its row out right away, like Apple Maps.
   const [rowIds, setRowIds] = useState(savedIds);
@@ -89,7 +98,37 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onDel
 
   const sheetRef = useRef<HTMLDivElement>(null);
   useFitHeight(sheetRef); // desktop panel fits its content (story 24)
-  const [scrolled, setScrolled] = useState(false);
+
+  // Back to where the list was scrolled (story 28). Rows load and lay out
+  // over a few frames, so keep setting it for up to a second, until it
+  // holds or the person scrolls themselves.
+  useEffect(() => {
+    const el = sheetRef.current;
+    const target = scrollRef?.current ?? 0;
+    if (!el || target <= 0) return;
+    let frame = 0;
+    let raf = 0;
+    let stopped = false;
+    const stop = () => {
+      stopped = true;
+    };
+    el.addEventListener('wheel', stop, { passive: true });
+    el.addEventListener('touchstart', stop, { passive: true });
+    const step = () => {
+      if (stopped) return;
+      el.scrollTop = target;
+      if (Math.abs(el.scrollTop - target) <= 1 && frame > 10) return;
+      if (++frame < 60) raf = requestAnimationFrame(step);
+    };
+    step();
+    return () => {
+      cancelAnimationFrame(raf);
+      el.removeEventListener('wheel', stop);
+      el.removeEventListener('touchstart', stop);
+    };
+    // Once per opening of the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);  const [scrolled, setScrolled] = useState(false);
 
   // "Delete from Places?" confirmation, anchored to the row's bookmark.
   const [confirmBbl, setConfirmBbl] = useState<string | null>(null);
@@ -138,7 +177,11 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onDel
         ref={sheetRef}
         role="region"
         aria-label="Saved Places"
-        onScroll={() => setScrolled((sheetRef.current?.scrollTop ?? 0) > 0)}
+        onScroll={() => {
+          const top = sheetRef.current?.scrollTop ?? 0;
+          if (scrollRef) scrollRef.current = top;
+          setScrolled(top > 0);
+        }}
       >
         <div className={`cp-sheet-bar${scrolled ? ' cp-sheet-bar--scrolled' : ''}`}>
           <div className="cp-sheet-title-row">
