@@ -1550,15 +1550,37 @@ ul {
 /* Mobile-only: lift attribution above the bottom bar (tighter spacing
    than before so the gap between attribution and search bar feels right). */
 @media (max-width: 767px) {
+  /* The credit line sits just above the search bar with Mapbox's (i) on
+     the same row at the right, and Mapbox's logo one row higher, so the
+     search bar covers none of them. Mapbox gives the (i) a 10px bottom
+     margin and it's 4px taller than the credit chip, so its corner sits
+     12px lower to line up the centers. */
   .cp-attribution {
     bottom: calc(max(20px, env(safe-area-inset-bottom)) + 52px);
   }
 
-  /* With a sheet open, sit 8px above the sheet's top edge. Sheets fit
-     their content, so --cp-sheet-h is the open sheet's measured height
-     (useSheetHeightVar); 65vh, the sheet's max-height, is the fallback. */
+  .mapboxgl-ctrl-bottom-right {
+    bottom: calc(max(20px, env(safe-area-inset-bottom)) + 52px - 12px);
+  }
+
+  .mapboxgl-ctrl-bottom-left {
+    bottom: calc(max(20px, env(safe-area-inset-bottom)) + 52px + 24px);
+  }
+
+  /* With a sheet open, the same stack sits above the sheet's top edge.
+     Sheets fit their content, so --cp-sheet-h is the open sheet's measured
+     height (useSheetHeightVar); 65vh, the sheet's max-height, is the
+     fallback. */
   .cp-app--sheet-open .cp-attribution {
     bottom: calc(var(--cp-sheet-h, 65vh) + 8px);
+  }
+
+  .cp-app--sheet-open .mapboxgl-ctrl-bottom-right {
+    bottom: calc(var(--cp-sheet-h, 65vh) + 8px - 12px);
+  }
+
+  .cp-app--sheet-open .mapboxgl-ctrl-bottom-left {
+    bottom: calc(var(--cp-sheet-h, 65vh) + 8px + 24px);
   }
 }
 
