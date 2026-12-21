@@ -29,6 +29,8 @@ interface SavedListProps {
   /** Unsaves a place, after "Delete from Places?" is confirmed. */
   onDelete: (bbl: string) => void;
   onClose: () => void;
+  /** Holds the list's scroll position across openings (story 28). */
+  scrollRef?: { current: number };
 }
 
 function activeCount(parcel: Parcel, now = new Date()): number {
@@ -47,7 +49,14 @@ function contextLine(parcel: Parcel): string {
   return [parcel.nta, parcel.borough].filter(Boolean).map((s) => formatBorough(s)).join(', ');
 }
 
-export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onDelete, onClose }: SavedListProps) {
+export default function SavedList({
+  savedIds,
+  resolveParcel,
+  onOpenParcel,
+  onDelete,
+  onClose,
+  scrollRef,
+}: SavedListProps) {
   // The rows are the places saved when the list opened. Deleting one (after
   // confirming) takes its row out right away, like Apple Maps.
   const [rowIds, setRowIds] = useState(savedIds);
@@ -89,6 +98,17 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onDel
 
   const sheetRef = useRef<HTMLDivElement>(null);
   useFitHeight(sheetRef); // desktop panel fits its content (story 24)
+
+  // Back to where the list was scrolled (story 28). Rows load one by one,
+  // so keep trying as the list grows until the position is reached.
+  const scrollRestored = useRef(!scrollRef || scrollRef.current === 0);
+  useLayoutEffect(() => {
+    const el = sheetRef.current;
+    if (scrollRestored.current || !el || !scrollRef) return;
+    el.scrollTop = scrollRef.current;
+    const allLoaded = rowIds.every((id) => rows[id] && rows[id].status !== 'loading');
+    if (allLoaded || el.scrollTop >= scrollRef.current - 1) scrollRestored.current = true;
+  });
   const [scrolled, setScrolled] = useState(false);
 
   // "Delete from Places?" confirmation, anchored to the row's bookmark.
@@ -138,7 +158,11 @@ export default function SavedList({ savedIds, resolveParcel, onOpenParcel, onDel
         ref={sheetRef}
         role="region"
         aria-label="Saved Places"
-        onScroll={() => setScrolled((sheetRef.current?.scrollTop ?? 0) > 0)}
+        onScroll={() => {
+          const top = sheetRef.current?.scrollTop ?? 0;
+          if (scrollRef) scrollRef.current = top;
+          setScrolled(top > 0);
+        }}
       >
         <div className={`cp-sheet-bar${scrolled ? ' cp-sheet-bar--scrolled' : ''}`}>
           <div className="cp-sheet-title-row">

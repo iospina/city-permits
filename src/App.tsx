@@ -581,6 +581,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
     const token = ++markerClickTokenRef.current;
     const open = (full: Parcel) => {
       if (markerClickTokenRef.current !== token) return;
+      setSavedListOpen(false); // closing this sheet goes back to the map (story 28)
       setSelectedParcel(full);
       setSheetSource('map');
     };
@@ -678,6 +679,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
         });
 
         // parcel_detail_viewed is emitted by ParcelDetailSheet's effect.
+        setSavedListOpen(false); // closing this sheet goes back to the map (story 28)
         setSelectedParcel(matched);
         setSheetSource('search');
       } else {
@@ -721,8 +723,20 @@ export default function App({ initialParcel = null }: AppProps = {}) {
   );
 
   // ---- Close sheet ---------------------------------------------------------
+  // A place opened from Saved Places goes back to the list when its sheet
+  // closes, as in Google Maps and Apple Maps (story 28). Opening another
+  // parcel from the map or search changes sheetSource, so that one closes
+  // to the map.
   const handleCloseSheet = useCallback(() => {
+    if (selectedParcel && sheetSource === 'saved_list') setSavedListOpen(true);
     setSelectedParcel(null);
+  }, [selectedParcel, sheetSource]);
+
+  // Where the list was scrolled, so coming back lands in the same place.
+  const savedListScrollRef = useRef(0);
+  const handleCloseSavedList = useCallback(() => {
+    savedListScrollRef.current = 0;
+    setSavedListOpen(false);
   }, []);
 
   // Which sheet is open, if any; the credit line follows its height.
@@ -832,7 +846,8 @@ export default function App({ initialParcel = null }: AppProps = {}) {
           resolveParcel={resolveParcelByBbl}
           onOpenParcel={handleOpenSavedParcel}
           onDelete={handleDeleteSaved}
-          onClose={() => setSavedListOpen(false)}
+          onClose={handleCloseSavedList}
+          scrollRef={savedListScrollRef}
         />
       )}
       {!selectedParcel && unavailableBbl && (
