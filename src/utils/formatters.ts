@@ -238,7 +238,8 @@ export function applyOrdinalSuffix(s: string): string {
  *   "200 EAST 42 STREET"    → "200 East 42nd St"
  */
 export function formatStreetAddress(s: string): string {
-  return applyStreetSuffixes(applyOrdinalSuffix(toTitleCase(s)));
+  // DOB pads some street names ("WEST   66 STREET"): one space between words.
+  return applyStreetSuffixes(applyOrdinalSuffix(toTitleCase(s.replace(/\s+/g, ' ').trim())));
 }
 
 /**

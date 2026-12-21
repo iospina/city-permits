@@ -99,17 +99,36 @@ export default function SavedList({
   const sheetRef = useRef<HTMLDivElement>(null);
   useFitHeight(sheetRef); // desktop panel fits its content (story 24)
 
-  // Back to where the list was scrolled (story 28). Rows load one by one,
-  // so keep trying as the list grows until the position is reached.
-  const scrollRestored = useRef(!scrollRef || scrollRef.current === 0);
-  useLayoutEffect(() => {
+  // Back to where the list was scrolled (story 28). Rows load and lay out
+  // over a few frames, so keep setting it for up to a second, until it
+  // holds or the person scrolls themselves.
+  useEffect(() => {
     const el = sheetRef.current;
-    if (scrollRestored.current || !el || !scrollRef) return;
-    el.scrollTop = scrollRef.current;
-    const allLoaded = rowIds.every((id) => rows[id] && rows[id].status !== 'loading');
-    if (allLoaded || el.scrollTop >= scrollRef.current - 1) scrollRestored.current = true;
-  });
-  const [scrolled, setScrolled] = useState(false);
+    const target = scrollRef?.current ?? 0;
+    if (!el || target <= 0) return;
+    let frame = 0;
+    let raf = 0;
+    let stopped = false;
+    const stop = () => {
+      stopped = true;
+    };
+    el.addEventListener('wheel', stop, { passive: true });
+    el.addEventListener('touchstart', stop, { passive: true });
+    const step = () => {
+      if (stopped) return;
+      el.scrollTop = target;
+      if (Math.abs(el.scrollTop - target) <= 1 && frame > 10) return;
+      if (++frame < 60) raf = requestAnimationFrame(step);
+    };
+    step();
+    return () => {
+      cancelAnimationFrame(raf);
+      el.removeEventListener('wheel', stop);
+      el.removeEventListener('touchstart', stop);
+    };
+    // Once per opening of the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);  const [scrolled, setScrolled] = useState(false);
 
   // "Delete from Places?" confirmation, anchored to the row's bookmark.
   const [confirmBbl, setConfirmBbl] = useState<string | null>(null);
