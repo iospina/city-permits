@@ -292,13 +292,67 @@ const SHORT_WORD_STOPLIST: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * More 2-4 letter words that filers' own mixed-case descriptions write in
+ * lowercase: "TWO-family", "OFF-street", "FILE a foundation", "chain LINK
+ * fence" (December 2026). Drawn from all ~581,000 DOB NOW job descriptions:
+ * words that sentence-case filers write in lowercase more often than not,
+ * then read by hand to drop acronyms, brands and names. Anything not listed
+ * keeps its capitals, so an acronym is never lost.
+ */
+const COMMON_SHORT_WORDS: ReadonlySet<string> = new Set(
+  `
+  BE DO FT GO IF IS SO SQ UP WE ADD AGE AIR ALL ANY APT ARE ART AVE BAR BAY
+  BED BIG BOX BUS BUT CAB CAN CAP CAR CUP CUT DAY DIG DOG DRY DUE EAT END
+  ETC EXT EYE FAN FEE FEW FIR FIT FIX FLR GAS GET GUT GYM HAS HER HOT HOW
+  ICE ITS KEY KIT LAV LAW LAY LEG LIT LOT LOW MAX MEN MIX MOP NET NON NOR
+  NOT OFF OIL OLD ONE OUR OUT OWN PAD PET PIN PIT POT RED RIG ROW RUN SEE
+  SET SIT SIX SKY SPA SUB SUN TAP TAX TEN TIE TON TOO TOP TUB TWO VAN VIA
+  WAS WAY WET YOU ABLE ACRE ALSO ANEW APTS AREA ARTS AUTO AWAY BACK BALL
+  BAND BANK BARS BASE BATH BAYS BEAM BEDS BEEN BEER BELT BEST BIKE BINS BLDG
+  BLUE BOAT BODY BOLT BOND BOOK BOOM BOTH BOWL BSMT BULK BURN CAFE CAGE CALL
+  CAPS CARD CARE CARS CART CASE CAST CELL CLAD CLAY CLUB COAT COIL COLD COME
+  COOK COOL COPY CORE COST COVE CURB CURE CUTS DATA DATE DAYS DEAD DECK DEEP
+  DELI DEMO DESK DIRT DISH DOCK DOCS DOES DOME DONE DOOR DOWN DRIP DROP DRUG
+  DUAL DUCT EACH EAST EASY EDGE ENDS EXAM EXIT FACE FAIR FALL FANS FAST FEED
+  FEES FILE FILL FILM FINE FINS FIRE FIVE FLAG FLAT FLEX FLOW FLRS FLUE FOAM
+  FOOD FOOT FORM FOUR FREE FUEL FULL FUME GAME GATE GEAR GOOD GRAB GRID HAIR
+  HALF HALL HALO HAND HANG HARD HAVE HEAD HEAT HELD HELP HERE HIGH HILL HOLD
+  HOLE HOME HOOD HOOK HOSE HOST HOUR HUNG INCH INCL IRON ITEM JOBS JOIN JUST
+  KEEP KIDS KIND LABS LAND LANE LAST LATH LAVS LAWN LAWS LEAD LEAF LEAK LEFT
+  LESS LIEU LIFE LIFT LIKE LINE LINK LIST LOCK LOFT LOGO LONG LOOP LOTS MADE
+  MAIL MAIN MAKE MARK MASS MAST MEAN MEAT MEET MENU MESH MEZZ MILL MIND MINI
+  MISC MOLD MORE MOST MOVE MUST NAIL NAME NEAR NECK NEED NEXT NINE NONE NOTE
+  OFFS ONCE ONLY ONTO OPEN OUTS OVEN PACE PADS PAGE PAID PANE PANS PARK PART
+  PASS PAST PATH PIER PILE PINS PIPE PITS PLAN PLAY PLOT PLUG PLUS POLE POOL
+  PORT POST POUR PREP PULL PUMP PUSH RACK RAIL RAIN RAKE RAMP RATE READ REAL
+  REAR REDO RENO RENT REST RING RISE ROAD ROCK ROLL ROOM ROOT ROPE RUST SAFE
+  SALE SAME SAND SCAN SEAL SEAT SELF SEMI SETS SHOE SHOP SHOW SHUT SIDE SIGN
+  SILL SINK SITE SIZE SKID SLAB SLAT SLIP SLOP SNOW SOFT SOIL SOLE SOME SPOT
+  STAY STEP STOP STUD SUBS SUCH SUMP TAKE TALL TANK TEAM TEMP TENT TERM TEST
+  THAN THAT THEM THEN THEY THRU TIED TIES TILE TIME TIRE TONS TOOK TOOL TOPS
+  TOWN TRAP TRAY TREE TRIM TUBE TUBS TURF TURN TWIN TYPE UNIT UPON USED USER
+  USES VARY VENT VIEW WALK WALL WARM WASH WEEK WELL WERE WEST WHEN WIDE WILL
+  WIND WINE WING WIRE WOOD WORD WRAP YARD YEAR YOGA YOUR ZERO ZONE CITY IT FL STY FAM
+  LAB GYP APPL ELEV BLVD CONC PROP
+  `.trim().split(/\s+/),
+);
+
+/** Proper names that need a capital and would otherwise read "new YORK". */
+const SHORT_PROPER_NAMES: Readonly<Record<string, string>> = {
+  YORK: 'York',
+  JUNE: 'June',
+  JULY: 'July',
+};
+
+/**
  * Apply the two mechanical transformations the brief calls for to a raw
  * `job_description` string:
  *
  *   1. Strip the DOB "PLEASE ASSIGN TO HUB CDU…" routing prefix if present.
  *   2. If the remaining text contains NO lowercase letter (i.e. the filer
  *      wrote in ALL CAPS), convert to sentence case. Per-token rules:
- *        a. If the token is in SHORT_WORD_STOPLIST → lowercase it.
+ *        a. If the token is in SHORT_WORD_STOPLIST or COMMON_SHORT_WORDS →
+ *           lowercase it.
  *        b. Else if the token is 2-4 chars all caps → preserve uppercase
  *           (likely acronym).
  *        c. Else → lowercase.
@@ -327,10 +381,12 @@ export function cleanJobDescription(input: string): string {
   //    is treated as already-clean and the conversion is skipped.
   if (!/[a-z]/.test(result)) {
     result = result.replace(/\b[A-Z]+\b/g, (match) => {
-      if (SHORT_WORD_STOPLIST.has(match)) return match.toLowerCase();
+      if (SHORT_WORD_STOPLIST.has(match) || COMMON_SHORT_WORDS.has(match)) return match.toLowerCase();
+      if (match in SHORT_PROPER_NAMES) return SHORT_PROPER_NAMES[match];
       if (match.length >= 2 && match.length <= 4) return match;
       return match.toLowerCase();
     });
+    result = result.replace(/\bnew York\b/g, 'New York');
   }
 
   // 3. Always capitalize the first alphabetic character of the string and
