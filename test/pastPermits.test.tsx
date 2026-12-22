@@ -52,8 +52,8 @@ describe('4005680043: every past permit belongs to an active project', () => {
     const built = cards("What's Being Built Here");
     expect(built.map((c) => [text(c, '.cp-project-title'), text(c, '.cp-past-title')])).toEqual([
       ['New building', '7 past permits'],
-      ['Construction fence', '4 past permits'],
       ['Sidewalk shed', '2 past permits'],
+      ['Construction fence', '4 past permits'],
     ]);
     for (const c of built) {
       expect(c.querySelector<HTMLElement>('.cp-past-list')!.hidden).toBe(true);
