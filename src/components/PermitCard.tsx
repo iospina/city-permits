@@ -118,8 +118,14 @@ function formatCurrency(amount: number): string {
   return `$${amount.toLocaleString()}`;
 }
 
+/** Whether the project's description already has the permit's, punctuation aside. */
+function saysSame(project: string | undefined, permit: string): boolean {
+  const words = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  return Boolean(project) && words(project!).includes(words(permit));
+}
+
 /** What an active or past card shows before "details". */
-function SummaryFields({ permit }: { permit: Permit }) {
+function SummaryFields({ permit, projectDescription }: { permit: Permit; projectDescription?: string }) {
   const expiredUnsigned = isExpiredUnsigned(permit);
   return (
     <>
@@ -162,7 +168,7 @@ function SummaryFields({ permit }: { permit: Permit }) {
         // Legibility sprint (May 2026): strip DOB internal routing prefix
         // and sentence-case ALL CAPS filer text. See formatters.ts.
         const cleaned = cleanJobDescription(permit.jobDescription);
-        if (!cleaned) return null;
+        if (!cleaned || saysSame(projectDescription, cleaned)) return null;
         return (
           <div className="cp-permit-field cp-permit-field--column">
             <span className="cp-permit-label">Job Description</span>
@@ -246,43 +252,26 @@ export function ChevronButton({ open, label, onClick }: { open: boolean; label: 
 }
 
 /** "Expires Dec 25, 2026", or '' when DOB has no date. */
-export function expiresText(permit: Permit): string {
+function expiresText(permit: Permit): string {
   return permit.expiredDate ? `Expires ${formatDate(permit.expiredDate)}` : '';
-}
-
-/**
- * Everything about a permit, with no card or title around it: the body of a
- * project card with a single permit (story 29). showWorkType adds the work
- * type as a row when the project's title doesn't already say it.
- */
-export function PermitFields({ permit, showWorkType = false }: { permit: Permit; showWorkType?: boolean }) {
-  return (
-    <>
-      {showWorkType && (
-        <div className="cp-permit-field">
-          <span className="cp-permit-label">Work Type</span>
-          <span className="cp-permit-value">{titleOf(permit)}</span>
-        </div>
-      )}
-      <SummaryFields permit={permit} />
-      <DetailFields permit={permit} />
-    </>
-  );
 }
 
 /**
  * A permit inside a project card (story 29). Closed: work type and
  * expiration; a past one (story 30) is quieter and says its dates, like
  * "Structural · Sep 2023 to Dec 2023". Open: everything the permit card shows.
+ * Its job description shows only when the project's doesn't already say it.
  * detailsInHtml: keep the closed details in the markup, hidden, so the server
  * HTML has them.
  */
 export function NestedPermitCard({
   permit,
+  projectDescription,
   onExpand,
   detailsInHtml = false,
 }: {
   permit: Permit;
+  projectDescription?: string;
   onExpand?: () => void;
   detailsInHtml?: boolean;
 }) {
@@ -315,7 +304,8 @@ export function NestedPermitCard({
       </div>
       {(open || detailsInHtml) && (
         <div className="cp-permit-nested-body" hidden={!open}>
-          <PermitFields permit={permit} />
+          <SummaryFields permit={permit} projectDescription={projectDescription} />
+          <DetailFields permit={permit} />
         </div>
       )}
     </div>
