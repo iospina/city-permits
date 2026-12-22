@@ -20,7 +20,7 @@
 // With projects (story 29), it names the first one, in card order, from its
 // filing, and its stage comes from that project's own permits:
 //   "27-story new building with 560 apartments. Now at the foundation stage."
-//   "Alteration, now at the plumbing stage." / "Alteration, for a sidewalk shed."
+//   "Alteration, now at the plumbing stage." / "Sidewalk shed."
 //   "Demolition of a 1-story building."
 //   Then the date as above, across all active permits. How many projects there
 //   are is said by the totals under the section title, not here.
@@ -185,6 +185,8 @@ function projectOpening(projects: Project[], active: Permit[]): string {
   if (first.kind === 'alteration') {
     const protection = protectionOf(own);
     if (work.length) opening = `Alteration, now at the ${stagePhrase(work)}.`;
+    // Same words as the card's title: "Sidewalk shed."
+    else if (first.siteOnly) opening = `${first.title}.`;
     else if (protection.length) opening = `Alteration, for ${list(protection)}.`;
   } else if (first.kind !== 'demolition' && work.length) {
     opening += ` Now at the ${stagePhrase(work)}.`;
@@ -222,6 +224,10 @@ const EMPHASIS_TERMS = [
   ),
   'Alteration',
   'Demolition',
+  'Sidewalk shed',
+  'Construction fence',
+  'Supported scaffold',
+  'Suspended scaffold',
 ].sort((a, b) => b.length - a.length);
 
 const EMPHASIS = new RegExp(

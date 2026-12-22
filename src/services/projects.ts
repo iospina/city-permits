@@ -297,7 +297,11 @@ export function describeWithProject(project: Project, summary: string | null | u
   if (project.kind !== 'alteration' || !project.description) return text;
   const first = project.description.split(/(?<=[.!?])\s+|;\s+/)[0].replace(/[.,;:\s]+$/, '');
   if (!first) return text;
-  const what = `Alteration: ${/^[A-Z]{2,}\b/.test(first) ? first : first.charAt(0).toLowerCase() + first.slice(1)}.`;
-  const full = text.replace(/^Alteration(?:, now at|, for [^.]*\.|\.)/, (m) => (m.endsWith('at') ? `${what} Now at` : what));
+  // A shed, fence or scaffold is named by its title instead of "Alteration".
+  const named = text.startsWith(`${project.title}.`) ? project.title : 'Alteration';
+  const what = `${named}: ${/^[A-Z]{2,}\b/.test(first) ? first : first.charAt(0).toLowerCase() + first.slice(1)}.`;
+  const full = text.startsWith(`${named}.`)
+    ? what + text.slice(named.length + 1)
+    : text.replace(/^Alteration(?:, now at|, for [^.]*\.)/, (m) => (m.endsWith('at') ? `${what} Now at` : what));
   return full.length <= DESCRIPTION_MAX ? full : text;
 }

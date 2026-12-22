@@ -287,14 +287,16 @@ export function NestedPermitCard({ permit, onExpand }: { permit: Permit; onExpan
   return (
     <div className="cp-permit-card cp-permit-card--nested">
       <div className="cp-permit-header cp-card-toggle">
-        <span className="cp-permit-title">
-          <span className="cp-permit-category">{title}</span>
-          {!open && expires && (
-            <span className="cp-permit-expires">
-              {' · '}
-              <span className="cp-project-item">{expires}</span>
-            </span>
-          )}
+        <span className="cp-permit-title cp-permit-title--closed">
+          <span className="cp-permit-title-line">
+            <span className="cp-permit-category">{title}</span>
+            {!open && expires && (
+              <span className="cp-permit-expires">
+                <span className="cp-permit-dot"> · </span>
+                {expires}
+              </span>
+            )}
+          </span>
         </span>
         <ChevronButton open={open} label={`${open ? 'Hide' : 'Show'} details for ${title} permit`} onClick={toggle} />
       </div>

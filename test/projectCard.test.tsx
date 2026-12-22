@@ -260,11 +260,16 @@ describe('summary and page description (story 29)', () => {
     expect(summarizeParcel(p)).toMatch(/^Alteration, now at the plumbing and structural stage\./);
   });
 
-  it('an alteration with only site protection says what for', () => {
+  it('only a shed, fence or scaffold: the summary says it like the card’s title', () => {
     const p = parcelOf('4006680005');
     const fence = p.activePermits.filter((x) => x.jobFilingNumber.startsWith('Q01407428'));
     const only = { ...p, activePermits: fence, projects: p.projects!.filter((x) => x.jobNumber === 'Q01407428') };
-    expect(summarizeParcel(only)).toBe('Alteration, for a construction fence. The permit runs through April 2027.');
+    expect(summarizeParcel(only)).toBe('Construction fence. The permit runs through April 2027.');
+    expect(summaryParts(summarizeParcel(only)!).filter((x) => x.em).map((x) => x.text)).toEqual(['Construction fence', 'April 2027']);
+    const [fenceProject] = only.projects;
+    expect(describeWithProject({ ...fenceProject, description: 'Temporary fence as per plans. More.' }, summarizeParcel(only))).toBe(
+      'Construction fence: temporary fence as per plans.',
+    );
   });
 
   it('with no filing, the summary is worded as before', () => {
