@@ -9,6 +9,8 @@
 //   First permit: the earliest one across all of the job's filings. New
 //     buildings often get theirs under another filing (foundation, fence), so
 //     the I1's own date would be late or missing.
+//   Title of an alteration: its permits' work type when they share one
+//     ("Curb cut"), or the shed, fence or scaffold it is only for.
 //   Never used: cost (0 on many filings) and owner.
 // ---------------------------------------------------------------------------
 
@@ -139,8 +141,38 @@ const isDay = (s: string | null | undefined): s is string => /^\d{4}-(0[1-9]|1[0
 
 // ---- Project ----------------------------------------------------------------
 
-/** The project a filing describes, or null for a job type that builds nothing. */
-export function projectFromFiling(f: JobFiling): Project | null {
+/** Work types that only protect or give access to the site. */
+const SITE_NOUN: Record<string, string> = {
+  'Sidewalk Shed': 'sidewalk shed',
+  'Construction Fence': 'construction fence',
+  'Supported Scaffold': 'scaffold',
+  'Suspended Scaffold': 'scaffold',
+};
+
+/** Too broad to say what a project is. */
+const NEVER_TITLE = new Set(['General Construction', 'Protection and Mechanical Methods']);
+
+const sentenceCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+
+/** "Curb cut", "Sidewalk shed and scaffold", or "Alteration". */
+function alterationTitle(workTypes: string[]): string {
+  const types = [...new Set(workTypes.filter(Boolean))];
+  if (types.length === 1 && !NEVER_TITLE.has(types[0])) return sentenceCase(types[0]);
+  if (types.length > 1 && types.every((t) => t in SITE_NOUN)) {
+    const nouns = [...new Set(types.map((t) => SITE_NOUN[t]))].sort((a, b) =>
+      a === 'sidewalk shed' ? -1 : b === 'sidewalk shed' ? 1 : a.localeCompare(b),
+    );
+    const last = nouns.pop()!;
+    return sentenceCase(nouns.length ? `${nouns.join(', ')} and ${last}` : last);
+  }
+  return 'Alteration';
+}
+
+/**
+ * The project a filing describes, or null for a job type that builds nothing.
+ * workTypes: those of the job's active permits.
+ */
+export function projectFromFiling(f: JobFiling, workTypes: string[] = []): Project | null {
   const kind = KIND[squash(f.job_type ?? '')];
   if (!kind) return null;
 
@@ -168,7 +200,7 @@ export function projectFromFiling(f: JobFiling): Project | null {
     title = wasStories ? `Demolition of ${/^(8|11$|18$)/.test(String(wasStories)) ? 'an' : 'a'} ${wasStories}-story building` : 'Demolition';
     sentence = `${title}.`;
   } else {
-    title = 'Alteration';
+    title = alterationTitle(workTypes);
     description = cleanJobDescription(f.job_description ?? '').replace(/\s+/g, ' ').trim();
     // DOB cuts descriptions at 255 characters, often mid-sentence.
     if ((f.job_description ?? '').length >= 250 && !/[.!?)]$/.test(description)) description += '…';
@@ -186,6 +218,7 @@ export function projectFromFiling(f: JobFiling): Project | null {
     jobType: squash(f.job_type ?? ''),
     kind,
     title,
+    siteOnly: workTypes.length > 0 && workTypes.every((t) => t in SITE_NOUN),
     facts,
     description,
     stage: stageOf(f),
@@ -214,11 +247,15 @@ function stageOf(f: JobFiling): string[] {
   return [...dated, signed ? `${text} ${monthYear(f.signoff_date!)}` : text];
 }
 
-/** New buildings first, then the most recently filed job. */
+/**
+ * Projects with actual work first, and those only for a shed, fence or
+ * scaffold last. In each group, new buildings first, then the most recent job.
+ */
 export function sortProjects(projects: Project[]): Project[] {
   const rank = (p: Project) => (p.kind === 'new_building' || p.kind === 'new_building_existing' ? 0 : 1);
   return [...projects].sort(
     (a, b) =>
+      Number(a.siteOnly) - Number(b.siteOnly) ||
       rank(a) - rank(b) || b.filedDate.localeCompare(a.filedDate) || a.jobNumber.localeCompare(b.jobNumber),
   );
 }

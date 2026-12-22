@@ -161,6 +161,11 @@ export interface Project {
   jobType: string;
   kind: ProjectKind;
   title: string;
+  /**
+   * Its active permits are only for a sidewalk shed, a construction fence or
+   * a scaffold. Those projects go last.
+   */
+  siteOnly: boolean;
   /** "27 stories", "285 ft", "560 apartments", "497,823 sq ft". */
   facts: string[];
   description: string;

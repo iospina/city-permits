@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Story 29: the project card, on real DOB permits and filings (Dec 22, 2026).
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,7 +18,7 @@ import ParcelDetailSheet from '../src/components/ParcelDetailSheet';
 import { attachFilings, collapseFilings } from '../lib/jobFilings';
 import { groupRowsIntoParcels } from '../src/services/parcelGrouping';
 import { summarizeParcel, summaryParts } from '../src/services/parcelSummary';
-import { STATUS_TEXT, describeWithProject, projectFromFiling } from '../src/services/projects';
+import { STATUS_TEXT, describeWithProject, projectFromFiling, sortProjects } from '../src/services/projects';
 import { track, AnalyticsEvents } from '../src/services/analytics';
 import type { JobFiling, Parcel } from '../src/types';
 
@@ -31,6 +31,15 @@ function parcelOf(bbl: string): Parcel {
 const sheet = (parcel: Parcel) =>
   render(<ParcelDetailSheet parcel={parcel} source="map" saved={false} onClose={() => {}} onBookmarkToggle={() => {}} />);
 const cards = () => [...document.querySelectorAll('.cp-project-card')];
+const nested = (el: Element) => [...el.querySelectorAll('.cp-permit-card--nested')];
+const toggle = (card: Element) => card.querySelector('.cp-project-header button')!;
+const summaryOf = (els: Element[]) =>
+  els.map((c) => [
+    text(c, '.cp-project-title'),
+    c.querySelector('.cp-project-icon')?.className.match(/--(\w+)/)?.[1] ?? null,
+    text(c, '.cp-project-count'),
+  ]);
+const expands = () => vi.mocked(track).mock.calls.filter(([n]) => n === AnalyticsEvents.PERMIT_DETAILS_EXPANDED).length;
 const text = (el: Element, sel: string) => el.querySelector(sel)?.textContent ?? null;
 
 const filing = (over: Partial<JobFiling>): JobFiling => ({
@@ -60,36 +69,99 @@ describe('project card (story 29)', () => {
     expect(card.textContent).not.toMatch(/run through|review|\$|cost|owner/i);
   });
 
-  it('its permits are listed below its own card, none lost', () => {
+  it('holds its own permits, closed, and none is lost', () => {
     const p = parcelOf('4006680005');
     sheet(p);
-    const first = document.querySelector('.cp-project')!;
     const own = p.activePermits.filter((x) => x.jobFilingNumber.startsWith('Q01275800')).length;
-    expect(first.querySelectorAll('.cp-permit-card').length).toBe(own);
-    expect(document.querySelectorAll('.cp-permit-card').length).toBe(p.activePermits.length);
+    expect(nested(cards()[0]).length).toBe(own);
+    expect(text(cards()[0], '.cp-project-count')).toBe(`${own} active permits`);
+    expect(document.querySelector('.cp-permit-field')).toBeNull();
   });
 
-  it('25-unit new building at 4005680043 comes before its alterations', () => {
-    sheet(parcelOf('4005680043'));
-    expect(text(cards()[0], '.cp-project-facts')).toBe('7 stories · 84 ft · 25 apartments · 39,613 sq ft');
-    expect(cards().length).toBe(3);
-  });
-
-  it('two jobs, two cards, each with its own permits; new building first', () => {
-    sheet(parcelOf('5078870031'));
-    const groups = [...document.querySelectorAll('.cp-project')];
-    expect(groups.map((g) => [text(g, '.cp-project-title'), g.querySelectorAll('.cp-permit-card').length])).toEqual([
-      ['New building', 9],
-      ['Alteration', 1],
+  it('three projects and a permit with no filing: totals, order, titles and icons', () => {
+    sheet(parcelOf('3054840001'));
+    expect(text(document.body, '.cp-section-totals')).toBe('3 projects · 9 active permits');
+    expect(summaryOf(cards())).toEqual([
+      ['New building', 'building', '6 active permits'],
+      ['Sidewalk shed', 'site', '1 active permit · Expires Mar 7, 2027'],
+      ['Construction fence', 'site', '1 active permit · Expires May 18, 2027'],
+      ['Other permits', null, '1 active permit'],
     ]);
+    expect(text(cards()[3], '.cp-project-description')).toBe("Their project filing isn't in DOB's public data.");
   });
 
-  it('alteration: description in sentence case, no unchanged stories or units', () => {
+  it('several projects: the first opens, the rest start closed and keep their header', () => {
+    sheet(parcelOf('3054840001'));
+    expect(cards().map((c) => c.querySelector('.cp-project-body') !== null)).toEqual([true, false, false, false]);
+    expect(text(cards()[1], '.cp-project-stage')).toMatch(/^Filed /);
+    fireEvent.click(toggle(cards()[3]));
+    expect(nested(cards()[3]).map((n) => n.textContent)).toEqual([expect.stringContaining('Plumbing · Expires Feb 16, 2027')]);
+  });
+
+  it('a closed permit shows its work type and expiration; open, everything', () => {
+    sheet(parcelOf('3054840001'));
+    const permit = nested(cards()[0]).find((n) => n.textContent!.startsWith('Sprinklers'))!;
+    expect(text(permit, '.cp-permit-title')).toBe('Sprinklers · Expires Dec 25, 2026');
+    fireEvent.click(permit.querySelector('button')!);
+    for (const label of ['Work Status', 'Issued', 'Expires', 'Filing Reason', 'Job Description', 'Work Permit', 'Tracking Number', 'Sequence Number']) {
+      expect(permit.textContent).toContain(label);
+    }
+    expect(expands()).toBe(1);
+  });
+
+  it('a project with a single permit opens straight to its details', () => {
+    sheet(parcelOf('3054840001'));
+    const shed = cards()[1];
+    fireEvent.click(toggle(shed));
+    expect(nested(shed)).toEqual([]);
+    expect(shed.textContent).toContain('Tracking Number');
+    // The title already says "Sidewalk shed".
+    expect(shed.textContent).not.toContain('Work Type');
+    expect(expands()).toBe(1);
+  });
+
+  it('a single permit whose type the title doesn’t say gets a Work Type row', () => {
+    const p = parcelOf('4006680005');
+    const gc = p.activePermits.find((x) => x.workType === 'General Construction')!;
+    sheet({ ...p, activePermits: [gc], projects: p.projects!.slice(0, 1) });
+    expect(cards()[0].textContent).toContain('Work TypeGeneral Construction');
+    // Opened by default, not by the person.
+    expect(expands()).toBe(0);
+  });
+
+  it('two alterations: work types as title only when all permits share one', () => {
     sheet(parcelOf('1006740001'));
-    const titles = cards().map((c) => text(c, '.cp-project-title'));
-    expect(titles).toEqual(['Alteration', 'Alteration']);
-    expect(text(cards()[0], '.cp-project-description')).toMatch(/^Removal of existing gas-fired rooftop units/);
+    expect(summaryOf(cards())).toEqual([
+      ['Alteration', 'alteration', '4 active permits'],
+      ['Curb cut', 'alteration', '1 active permit · Expires Dec 31, 2026'],
+    ]);
+    expect(text(cards()[0], '.cp-project-description--cut')).toMatch(/^Removal of existing gas-fired rooftop units/);
     expect(text(cards()[0], '.cp-project-facts')).toBeNull();
+  });
+
+  it('titles of alterations', () => {
+    const title = (types: string[], job_type = 'Alteration') => projectFromFiling(filing({ job_type }), types)!.title;
+    expect(title(['Solar', 'Solar'])).toBe('Solar');
+    expect(title(['General Construction'])).toBe('Alteration');
+    expect(title(['Protection and Mechanical Methods'])).toBe('Alteration');
+    expect(title(['Plumbing', 'Structural'])).toBe('Alteration');
+    expect(title(['Suspended Scaffold'])).toBe('Suspended scaffold');
+    expect(title(['Supported Scaffold', 'Sidewalk Shed'])).toBe('Sidewalk shed and scaffold');
+    // A new building with only its fence up is still a new building.
+    expect(title(['Construction Fence'], 'New Building')).toBe('New building');
+  });
+
+  it('order: actual work first, then new buildings, then the most recent job', () => {
+    const p = (job_number: string, job_type: string, filing_date: string, types: string[]) =>
+      projectFromFiling(filing({ job_number, job_type, filing_date }), types)!;
+    const sorted = sortProjects([
+      p('SHED', 'Alteration', '2026-12-01', ['Sidewalk Shed']),
+      p('NBFENCE', 'New Building', '2024-01-01', ['Construction Fence']),
+      p('OLD', 'Alteration', '2025-01-01', ['Plumbing']),
+      p('NEW', 'Alteration', '2026-06-01', ['General Construction']),
+      p('NB', 'New Building', '2023-01-01', ['Foundation']),
+    ]);
+    expect(sorted.map((x) => x.jobNumber)).toEqual(['NB', 'NEW', 'OLD', 'NBFENCE', 'SHED']);
   });
 
   it('alteration: stories and units only when the filing changes them', () => {
@@ -100,25 +172,18 @@ describe('project card (story 29)', () => {
 
   it('demolition', () => {
     sheet(parcelOf('3011400035'));
-    expect(text(cards()[0], '.cp-project-title')).toMatch(/^Demolition of an? \d+-story building$/);
+    expect(summaryOf(cards())).toEqual([['Demolition of a 1-story building', 'demolition', '2 active permits']]);
+    expect(text(document.body, '.cp-section-totals')).toBe('1 project · 2 active permits');
     expect(projectFromFiling(filing({ job_type: 'Full Demolition', existing_stories: '8' }))!.title).toBe('Demolition of an 8-story building');
   });
 
-  it('permits with no filing are listed last, under Other permits, with no card', () => {
-    sheet(parcelOf('1000167504'));
-    const last = [...document.querySelectorAll('.cp-project')].at(-1)!;
-    expect(text(last, '.cp-project-other')).toBe('Other permits');
-    expect(last.querySelector('.cp-project-card')).toBeNull();
-    expect(last.querySelectorAll('.cp-permit-card').length).toBeGreaterThan(0);
-  });
-
-  it('a parcel with no filings at all looks as it did, and fires no card event', () => {
-    const p = parcelOf('5006830001');
+  it('only a permit with no filing: "Active permits", open, no project counted, no event', () => {
+    const p = parcelOf('3009850004');
     sheet(p);
     expect(p.projects).toBeUndefined();
-    expect(cards()).toEqual([]);
-    expect(document.querySelector('.cp-project-other')).toBeNull();
-    expect(document.querySelectorAll('.cp-permit-card').length).toBe(p.activePermits.length);
+    expect(text(document.body, '.cp-section-totals')).toBe('1 active permit');
+    expect(summaryOf(cards())).toEqual([['Active permits', null, '1 active permit']]);
+    expect(nested(cards()[0]).length).toBe(1);
     expect(vi.mocked(track).mock.calls.some(([n]) => n === AnalyticsEvents.PROJECT_CARD_SHOWN)).toBe(false);
   });
 
@@ -175,7 +240,6 @@ describe('summary and page description (story 29)', () => {
   const summary = (bbl: string) => summarizeParcel(parcelOf(bbl));
 
   it('says what is being built, its stage and until when permits run', () => {
-    // Its second job is only a construction fence: part of the site, not one more project.
     expect(summary('4006680005')).toBe(
       '27-story new building with 560 apartments. Now at the foundation and general construction stage. Permits run through August 2027.',
     );
@@ -183,10 +247,9 @@ describe('summary and page description (story 29)', () => {
     expect(summary('3011400035')).toBe('Demolition of a 1-story building. Permits run through January 2027.');
   });
 
-  it('several projects: names the first card and counts the others', () => {
-    expect(summary('1006740001')).toBe(
-      'Alteration, now at the plumbing and structural stage. 1 more project here. Permits run through October 2027.',
-    );
+  it('several projects: names the first card and doesn’t count the rest', () => {
+    expect(summary('1006740001')).toBe('Alteration, now at the plumbing and structural stage. Permits run through October 2027.');
+    expect(summary('3054840001')).toMatch(/^6-story new building with \d+ apartments?\. Now at the /);
   });
 
   it('the stage is the first project’s, not another job’s newer permits', () => {

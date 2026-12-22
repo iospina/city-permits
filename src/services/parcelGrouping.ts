@@ -160,11 +160,15 @@ function deriveLatestPermitSummary(activePermits: Permit[]): string | null {
 
 /** Story 29: projects of the jobs with active permits, from the filings on the rows. */
 function projectsFrom(rows: RawPermitRow[], active: Permit[]): Project[] {
-  const activeJobs = new Set(active.map((p) => jobNumberOf(p.jobFilingNumber)));
+  const workTypes = new Map<string, string[]>();
+  for (const p of active) {
+    const job = jobNumberOf(p.jobFilingNumber);
+    workTypes.set(job, [...(workTypes.get(job) ?? []), p.workType]);
+  }
   const projects = rows
     .map((r) => r.job_filing)
-    .filter((f): f is NonNullable<typeof f> => Boolean(f && activeJobs.has(f.job_number)))
-    .map(projectFromFiling)
+    .filter((f): f is NonNullable<typeof f> => Boolean(f && workTypes.has(f.job_number)))
+    .map((f) => projectFromFiling(f, workTypes.get(f.job_number)))
     .filter((p): p is Project => p !== null);
   return sortProjects(projects);
 }

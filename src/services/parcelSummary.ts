@@ -22,9 +22,8 @@
 //   "27-story new building with 560 apartments. Now at the foundation stage."
 //   "Alteration, now at the plumbing stage." / "Alteration, for a sidewalk shed."
 //   "Demolition of a 1-story building."
-//   Then "2 more projects here." when there are, and the date as above, across
-//   all active permits. A separate job only for a fence, shed or scaffold is
-//   part of the site, not one more project.
+//   Then the date as above, across all active permits. How many projects there
+//   are is said by the totals under the section title, not here.
 // Only past permits:
 //   "The most recent permit here, for plumbing, ran through November 2026."
 //   (Expired and signed-off permits don't say when work ended, only when
@@ -176,11 +175,10 @@ function stagePhrase(work: Permit[]): string {
     : `${list(stage)} stage`;
 }
 
-/** What the first project is, its stage, and how many more there are. */
+/** What the first project is, and its stage. */
 function projectOpening(projects: Project[], active: Permit[]): string {
-  const permitsOf = (p: Project) => active.filter((x) => jobNumberOf(x.jobFilingNumber) === p.jobNumber);
-  const [first, ...rest] = projects;
-  const own = permitsOf(first);
+  const first = projects[0];
+  const own = active.filter((p) => jobNumberOf(p.jobFilingNumber) === first.jobNumber);
   const work = own.filter(isWork);
 
   let opening = first.sentence;
@@ -191,9 +189,6 @@ function projectOpening(projects: Project[], active: Permit[]): string {
   } else if (first.kind !== 'demolition' && work.length) {
     opening += ` Now at the ${stagePhrase(work)}.`;
   }
-
-  const more = rest.filter((p) => p.kind !== 'alteration' || permitsOf(p).some(isWork)).length;
-  if (more) opening += ` ${more} more ${more === 1 ? 'project' : 'projects'} here.`;
   return opening;
 }
 

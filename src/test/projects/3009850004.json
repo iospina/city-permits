@@ -1,0 +1,35 @@
+{
+ "permits": [
+  {
+   "job_filing_number": "B80519349-I1",
+   "work_permit": "B80519349-I1-PL",
+   "sequence_number": "1",
+   "filing_reason": "None",
+   "house_no": "349",
+   "street_name": "5 AVENUE",
+   "borough": "Brooklyn",
+   "lot": "4",
+   "bin": "3021177",
+   "block": "985",
+   "c_b_no": "306",
+   "work_on_floor": "Cellar, Floor Number(s) 001 through 001",
+   "work_type": "Plumbing",
+   "approved_date": "2022-05-12T00:00:00.000",
+   "issued_date": "2026-12-17T00:00:00.000",
+   "expired_date": "2027-02-16T00:00:00.000",
+   "job_description": "ON CELLAR DIRECT REPLACE 1 CROWN BOILER MODEL #BSI346ENPZZKSU  ON EXISTING ROUGHING.",
+   "estimated_job_costs": "8000",
+   "permit_status": "Permit Issued",
+   "tracking_number": "803934207",
+   "zip_code": "11215",
+   "latitude": "40.671864",
+   "longitude": "-73.984048",
+   "community_board": "306",
+   "council_district": "39",
+   "bbl": "3009850004",
+   "census_tract": "135",
+   "nta": "Park Slope"
+  }
+ ],
+ "filings": []
+}
