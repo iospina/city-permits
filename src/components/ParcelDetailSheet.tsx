@@ -18,7 +18,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent } from 
 import { useFitHeight } from '../hooks/useFitHeight';
 import { useOlderPermits } from '../hooks/useOlderPermits';
 import type { Parcel } from '../types';
-import PermitCard from './PermitCard';
+import ProjectCard, { permitCount } from './ProjectCard';
 import EmptyState from './EmptyState';
 import PermitHistorySection from './PermitHistorySection';
 import AboutParcelSection from './AboutParcelSection';
@@ -27,6 +27,7 @@ import { isInternalDevice } from '../services/internalOptOut';
 import { findVenueAliasByBbl } from '../services/venueAliases';
 import { formatStreetAddress, formatBorough } from '../utils/formatters';
 import { summarizeParcel, summaryParts } from '../services/parcelSummary';
+import { groupPermitsByProject } from '../services/projects';
 import { nycToday } from '../../lib/nycDate';
 import {
   RESEARCH_FORM_URL,
@@ -117,6 +118,32 @@ export default function ParcelDetailSheet({
   );
   useEffect(() => {
     if (summaryText) track(AnalyticsEvents.SUMMARY_SHOWN, { bbl: parcel.bbl });
+    // Once per parcel opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parcel.bbl]);
+
+  // ---- Story 29: permits under their project --------------------------------
+  const permitGroups = useMemo(
+    () => groupPermitsByProject(parcel.activePermits, parcel.projects),
+    [parcel],
+  );
+  const firstProject = parcel.projects?.[0];
+  // "3 projects · 9 active permits". Permits with no filing count as permits,
+  // never as a project.
+  const projectTotal = permitGroups.filter((g) => g.project).length;
+  const totals = [
+    projectTotal && `${projectTotal.toLocaleString('en-US')} ${projectTotal === 1 ? 'project' : 'projects'}`,
+    parcel.activePermits.length && permitCount(parcel.activePermits.length),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  useEffect(() => {
+    if (!firstProject) return;
+    track(AnalyticsEvents.PROJECT_CARD_SHOWN, {
+      bbl: parcel.bbl,
+      job_type: firstProject.jobType,
+      project_count: parcel.projects!.length,
+    });
     // Once per parcel opened.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parcel.bbl]);
@@ -376,6 +403,46 @@ export default function ParcelDetailSheet({
     setScrolled(false);
   }, [parcel.parcelId]);
 
+  const researchInvite = (
+      <div
+        className="cp-alerts-prompt cp-research-invite"
+        role="region"
+        aria-label="Research invite"
+      >
+        <div className="cp-alerts-prompt-body">
+          <span
+            className="material-symbols-outlined cp-alerts-prompt-icon"
+            aria-hidden="true"
+          >
+            feedback
+          </span>
+          <div>
+            <p className="cp-alerts-prompt-title">
+              Use this for work or your neighborhood?
+            </p>
+            <p className="cp-alerts-prompt-text">
+              Tell me how in 15 minutes. I'm building this solo, and
+              your answer shapes what comes next.
+            </p>
+          </div>
+        </div>
+        <div className="cp-alerts-prompt-actions">
+          <button className="cp-text-btn" onClick={handleInviteNo}>
+            No thanks
+          </button>
+          <a
+            className="cp-filled-btn"
+            href={researchUrl}
+            target="_blank"
+            rel="noopener"
+            onClick={handleInviteYes}
+          >
+            Tell me
+          </a>
+        </div>
+      </div>
+  );
+
   return (
     <div className="cp-sheet-overlay">
       {/* The sheet itself scrolls (story 15). The title bar sticks to the
@@ -518,7 +585,10 @@ export default function ParcelDetailSheet({
               onClick={() => setActiveOpen((o) => !o)}
               aria-expanded={activeOpen}
             >
-              <span className="cp-section-title">What's Being Built Here</span>
+              <span className="cp-section-title">
+                What's Being Built Here
+                {totals && <span className="cp-section-totals">{totals}</span>}
+              </span>
               <span
                 className="material-symbols-outlined cp-chevron"
                 aria-hidden="true"
@@ -531,53 +601,15 @@ export default function ParcelDetailSheet({
             {activeOpen && (
               <div className="cp-section-body cp-section-animate">
                 {parcel.activePermits.length > 0 ? (
-                  parcel.activePermits.map((p, i) => (
-                    <Fragment key={`${p.trackingNumber}-${i}`}>
-                      <PermitCard
-                        permit={p}
-                        expandable
-                        onExpand={() => handlePermitExpand(i)}
-                      />
-                      {inviteAfterIndex === i && (
-                        <div
-                          className="cp-alerts-prompt cp-research-invite"
-                          role="region"
-                          aria-label="Research invite"
-                        >
-                          <div className="cp-alerts-prompt-body">
-                            <span
-                              className="material-symbols-outlined cp-alerts-prompt-icon"
-                              aria-hidden="true"
-                            >
-                              feedback
-                            </span>
-                            <div>
-                              <p className="cp-alerts-prompt-title">
-                                Use this for work or your neighborhood?
-                              </p>
-                              <p className="cp-alerts-prompt-text">
-                                Tell me how in 15 minutes. I'm building this solo, and
-                                your answer shapes what comes next.
-                              </p>
-                            </div>
-                          </div>
-                          <div className="cp-alerts-prompt-actions">
-                            <button className="cp-text-btn" onClick={handleInviteNo}>
-                              No thanks
-                            </button>
-                            <a
-                              className="cp-filled-btn"
-                              href={researchUrl}
-                              target="_blank"
-                              rel="noopener"
-                              onClick={handleInviteYes}
-                            >
-                              Tell me
-                            </a>
-                          </div>
-                        </div>
-                      )}
-                    </Fragment>
+                  permitGroups.map((group, i) => (
+                    <ProjectCard
+                      key={`${parcel.bbl}-${group.project?.jobNumber ?? 'other'}`}
+                      group={group}
+                      hasProjects={Boolean(firstProject)}
+                      defaultOpen={i === 0}
+                      onPermitExpand={handlePermitExpand}
+                      afterPermit={(index) => (inviteAfterIndex === index ? researchInvite : null)}
+                    />
                   ))
                 ) : (
                   <EmptyState parcelId={parcel.parcelId} />

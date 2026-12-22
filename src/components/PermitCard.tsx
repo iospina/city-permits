@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
 // PermitCard.tsx
-// Displays a single permit. A chevron at the right of the title row opens
+// Displays a single permit, on its own (Permit History) or inside a project
+// card (NestedPermitCard, story 29). A chevron at the right of the title row opens
 // the extra metadata, on active and historical cards alike (story 20).
 // Active cards carry no status tag (their section already says they are
 // active); historical cards show Expired, or the DOB status, after the title.
@@ -116,18 +117,207 @@ function formatCurrency(amount: number): string {
   return `$${amount.toLocaleString()}`;
 }
 
+/** What an active or past card shows before "details". */
+function SummaryFields({ permit }: { permit: Permit }) {
+  const expiredUnsigned = isExpiredUnsigned(permit);
+  return (
+    <>
+      <div className="cp-permit-field">
+        <span className="cp-permit-label">Work Status</span>
+        <span className="cp-permit-value">
+          {/* Expired permits read "Permit Issued" as plain text, like
+              active ones; the Expired tag goes on the Expires row. Other
+              past statuses (Signed-off) keep their tag here. */}
+          {!permit.isActive && permit.permitStatus && !expiredUnsigned ? (
+            <StatusTag status={permit.permitStatus} />
+          ) : (
+            permit.permitStatus || '—'
+          )}
+        </span>
+      </div>
+      <div className="cp-permit-field">
+        <span className="cp-permit-label">Issued</span>
+        <span className="cp-permit-value">{formatDate(permit.issuedDate)}</span>
+      </div>
+      <div className="cp-permit-field">
+        <span className="cp-permit-label">Expires</span>
+        <span className="cp-permit-value">
+          {formatDate(permit.expiredDate)}
+          {expiredUnsigned && (
+            <span className="cp-permit-badge cp-permit-badge--expired cp-permit-expired-tag">
+              <span className="material-symbols-outlined cp-permit-badge-icon" aria-hidden="true">
+                schedule
+              </span>
+              Expired
+            </span>
+          )}
+        </span>
+      </div>
+      <div className="cp-permit-field">
+        <span className="cp-permit-label">Filing Reason</span>
+        <span className="cp-permit-value">{permit.filingReason || '—'}</span>
+      </div>
+      {permit.jobDescription && (() => {
+        // Legibility sprint (May 2026): strip DOB internal routing prefix
+        // and sentence-case ALL CAPS filer text. See formatters.ts.
+        const cleaned = cleanJobDescription(permit.jobDescription);
+        if (!cleaned) return null;
+        return (
+          <div className="cp-permit-field cp-permit-field--column">
+            <span className="cp-permit-label">Job Description</span>
+            <span className="cp-permit-description-text">{cleaned}</span>
+          </div>
+        );
+      })()}
+    </>
+  );
+}
+
+/** The rest of the permit's metadata. */
+function DetailFields({ permit }: { permit: Permit }) {
+  // Legibility sprint (May 2026): when the work_permit trailing
+  // suffix is one we have a plain-English label for, show an info
+  // icon next to the value. Suffixes we don't have a label for
+  // (-CX, -EW on their own) show no icon — silence over admitting
+  // the gap. See formatters.ts.
+  const suffix = resolveWorkPermitSuffix(permit.workPermit, permit.workType);
+  return (
+  <div className="cp-permit-details">
+    <div className="cp-permit-field">
+      <span className="cp-permit-label">Work Permit</span>
+      <span className="cp-permit-value">
+        {permit.workPermit || '—'}
+        {suffix && (
+          <SuffixTooltip suffix={suffix.suffix} label={suffix.label} />
+        )}
+      </span>
+    </div>
+    <div className="cp-permit-field">
+      <span className="cp-permit-label">Approved</span>
+      <span className="cp-permit-value">{formatDate(permit.approvedDate)}</span>
+    </div>
+    <div className="cp-permit-field">
+      <span className="cp-permit-label">Work Location</span>
+      <span className="cp-permit-value">{permit.workLocation || '—'}</span>
+    </div>
+    <div className="cp-permit-field">
+      <span className="cp-permit-label">Estimated Job Cost</span>
+      <span className="cp-permit-value">{formatCurrency(permit.estimatedJobCost)}</span>
+    </div>
+    <div className="cp-permit-field">
+      <span className="cp-permit-label">Tracking Number</span>
+      <span className="cp-permit-value">{permit.trackingNumber || '—'}</span>
+    </div>
+    <div className="cp-permit-field">
+      <span className="cp-permit-label">Job Filing Number</span>
+      <span className="cp-permit-value">{permit.jobFilingNumber || '—'}</span>
+    </div>
+    <div className="cp-permit-field">
+      <span className="cp-permit-label">Sequence Number</span>
+      <span className="cp-permit-value">{permit.sequenceNumber}</span>
+    </div>
+  </div>
+  );
+}
+
+function isExpiredUnsigned(permit: Permit): boolean {
+  return !permit.isActive && historyVariant(permit.permitStatus) === 'expired';
+}
+
+const titleOf = (permit: Permit) => permit.workType || permit.workPermitText || 'Permit';
+
+function trackExpand(permit: Permit): void {
+  track(AnalyticsEvents.PERMIT_DETAILS_EXPANDED, { trackingNumber: permit.trackingNumber });
+}
+
+function ChevronButton({ open, label, onClick }: { open: boolean; label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="cp-permit-chevron" onClick={onClick} aria-expanded={open} aria-label={label}>
+      <span
+        className="material-symbols-outlined"
+        aria-hidden="true"
+        style={{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }}
+      >
+        expand_more
+      </span>
+    </button>
+  );
+}
+
+/** "Expires Dec 25, 2026", or '' when DOB has no date. */
+export function expiresText(permit: Permit): string {
+  return permit.expiredDate ? `Expires ${formatDate(permit.expiredDate)}` : '';
+}
+
+/**
+ * Everything about a permit, with no card or title around it: the body of a
+ * project card with a single permit (story 29). showWorkType adds the work
+ * type as a row when the project's title doesn't already say it.
+ */
+export function PermitFields({ permit, showWorkType = false }: { permit: Permit; showWorkType?: boolean }) {
+  return (
+    <>
+      {showWorkType && (
+        <div className="cp-permit-field">
+          <span className="cp-permit-label">Work Type</span>
+          <span className="cp-permit-value">{titleOf(permit)}</span>
+        </div>
+      )}
+      <SummaryFields permit={permit} />
+      <DetailFields permit={permit} />
+    </>
+  );
+}
+
+/**
+ * A permit inside a project card (story 29). Closed: work type and
+ * expiration. Open: everything the permit card shows.
+ */
+export function NestedPermitCard({ permit, onExpand }: { permit: Permit; onExpand?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const title = titleOf(permit);
+  const expires = expiresText(permit);
+  const toggle = () => {
+    setOpen(!open);
+    if (!open) {
+      trackExpand(permit);
+      onExpand?.();
+    }
+  };
+  return (
+    <div className="cp-permit-card cp-permit-card--nested">
+      <div className="cp-permit-header cp-card-toggle">
+        <span className="cp-permit-title cp-permit-title--closed">
+          <span className="cp-permit-title-line">
+            <span className="cp-permit-category">{title}</span>
+            {!open && expires && (
+              <span className="cp-permit-expires">
+                <span className="cp-permit-dot"> · </span>
+                {expires}
+              </span>
+            )}
+          </span>
+        </span>
+        <ChevronButton open={open} label={`${open ? 'Hide' : 'Show'} details for ${title} permit`} onClick={toggle} />
+      </div>
+      {open && (
+        <div className="cp-permit-nested-body">
+          <PermitFields permit={permit} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function PermitCard({ permit, expandable = false, onExpand }: PermitCardProps) {
   const [expanded, setExpanded] = useState(false);
-  const title = permit.workType || permit.workPermitText || 'Permit';
-  const expiredUnsigned = !permit.isActive && historyVariant(permit.permitStatus) === 'expired';
+  const title = titleOf(permit);
 
   const toggleExpand = () => {
     const next = !expanded;
     setExpanded(next);
     if (next) {
-      track(AnalyticsEvents.PERMIT_DETAILS_EXPANDED, {
-        trackingNumber: permit.trackingNumber,
-      });
+      trackExpand(permit);
       onExpand?.();
     }
   };
@@ -141,120 +331,18 @@ export default function PermitCard({ permit, expandable = false, onExpand }: Per
             <span className="cp-permit-category">{title}</span>
           </span>
           {expandable && (
-            <button
-              type="button"
-              className="cp-permit-chevron"
+            <ChevronButton
+              open={expanded}
+              label={`${expanded ? 'Hide' : 'Show'} details for ${title} permit`}
               onClick={toggleExpand}
-              aria-expanded={expanded}
-              aria-label={`${expanded ? 'Hide' : 'Show'} details for ${title} permit`}
-            >
-              <span
-                className="material-symbols-outlined"
-                aria-hidden="true"
-                style={{ transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)' }}
-              >
-                expand_more
-              </span>
-            </button>
+            />
           )}
         </div>
-
-        <div className="cp-permit-field">
-          <span className="cp-permit-label">Work Status</span>
-          <span className="cp-permit-value">
-            {/* Expired permits read "Permit Issued" as plain text, like
-                active ones; the Expired tag goes on the Expires row. Other
-                past statuses (Signed-off) keep their tag here. */}
-            {!permit.isActive && permit.permitStatus && !expiredUnsigned ? (
-              <StatusTag status={permit.permitStatus} />
-            ) : (
-              permit.permitStatus || '—'
-            )}
-          </span>
-        </div>
-        <div className="cp-permit-field">
-          <span className="cp-permit-label">Issued</span>
-          <span className="cp-permit-value">{formatDate(permit.issuedDate)}</span>
-        </div>
-        <div className="cp-permit-field">
-          <span className="cp-permit-label">Expires</span>
-          <span className="cp-permit-value">
-            {formatDate(permit.expiredDate)}
-            {expiredUnsigned && (
-              <span className="cp-permit-badge cp-permit-badge--expired cp-permit-expired-tag">
-                <span className="material-symbols-outlined cp-permit-badge-icon" aria-hidden="true">
-                  schedule
-                </span>
-                Expired
-              </span>
-            )}
-          </span>
-        </div>
-        <div className="cp-permit-field">
-          <span className="cp-permit-label">Filing Reason</span>
-          <span className="cp-permit-value">{permit.filingReason || '—'}</span>
-        </div>
-        {permit.jobDescription && (() => {
-          // Legibility sprint (May 2026): strip DOB internal routing prefix
-          // and sentence-case ALL CAPS filer text. See formatters.ts.
-          const cleaned = cleanJobDescription(permit.jobDescription);
-          if (!cleaned) return null;
-          return (
-            <div className="cp-permit-field cp-permit-field--column">
-              <span className="cp-permit-label">Job Description</span>
-              <span className="cp-permit-description-text">{cleaned}</span>
-            </div>
-          );
-        })()}
+        <SummaryFields permit={permit} />
       </div>
 
       {/* Expanded metadata */}
-      {expandable && expanded && (() => {
-        // Legibility sprint (May 2026): when the work_permit trailing
-        // suffix is one we have a plain-English label for, show an info
-        // icon next to the value. Suffixes we don't have a label for
-        // (-CX, -EW on their own) show no icon — silence over admitting
-        // the gap. See formatters.ts.
-        const suffix = resolveWorkPermitSuffix(permit.workPermit, permit.workType);
-        return (
-        <div className="cp-permit-details">
-          <div className="cp-permit-field">
-            <span className="cp-permit-label">Work Permit</span>
-            <span className="cp-permit-value">
-              {permit.workPermit || '—'}
-              {suffix && (
-                <SuffixTooltip suffix={suffix.suffix} label={suffix.label} />
-              )}
-            </span>
-          </div>
-          <div className="cp-permit-field">
-            <span className="cp-permit-label">Approved</span>
-            <span className="cp-permit-value">{formatDate(permit.approvedDate)}</span>
-          </div>
-          <div className="cp-permit-field">
-            <span className="cp-permit-label">Work Location</span>
-            <span className="cp-permit-value">{permit.workLocation || '—'}</span>
-          </div>
-          <div className="cp-permit-field">
-            <span className="cp-permit-label">Estimated Job Cost</span>
-            <span className="cp-permit-value">{formatCurrency(permit.estimatedJobCost)}</span>
-          </div>
-          <div className="cp-permit-field">
-            <span className="cp-permit-label">Tracking Number</span>
-            <span className="cp-permit-value">{permit.trackingNumber || '—'}</span>
-          </div>
-          <div className="cp-permit-field">
-            <span className="cp-permit-label">Job Filing Number</span>
-            <span className="cp-permit-value">{permit.jobFilingNumber || '—'}</span>
-          </div>
-          <div className="cp-permit-field">
-            <span className="cp-permit-label">Sequence Number</span>
-            <span className="cp-permit-value">{permit.sequenceNumber}</span>
-          </div>
-        </div>
-        );
-      })()}
-
+      {expandable && expanded && <DetailFields permit={permit} />}
     </div>
   );
 }

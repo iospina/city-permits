@@ -43,6 +43,8 @@ export interface Parcel {
   hasActivePermit: boolean;
   activePermits: Permit[];
   permitHistory: Permit[];
+  /** Story 29: the projects behind the active permits, in display order. */
+  projects?: Project[];
   latestPermitSummary: string | null;
   /**
    * All unique "house_no street_name" combinations seen across permit rows
@@ -102,6 +104,7 @@ export interface RawPermitRow {
   job_doc_number: string;
   tracking_number: string;
   sequence_number: string;
+  work_permit?: string;
   work_permit_type: string;
   permit_status: string;
   filing_reason: string;
@@ -109,13 +112,68 @@ export interface RawPermitRow {
   work_on_floor: string;
   job_description: string;
   estimated_job_cost: string;
+  /** DOB's own name for the cost, on rows read live. */
+  estimated_job_costs?: string;
   approved_date: string;
   issued_date: string;
   expired_date: string;
   latitude: string;
   longitude: string;
+  /** When our table loaded the row; unset on rows read live from DOB. */
+  synced_at?: string;
+  /** Story 29: the job's filing, on its first active permit row (lib/jobFilings.ts). */
+  job_filing?: JobFiling;
   // Additional fields may exist; we only declare the ones we use.
-  [key: string]: string | undefined;
+  [key: string]: string | JobFiling | undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Job filings and projects (story 29)
+// ---------------------------------------------------------------------------
+
+/** One DOB NOW job (w9ak-ipjd): its initial filing, as stored in job_filings. */
+export interface JobFiling {
+  /** Base number, without the filing suffix: "Q01275800". */
+  job_number: string;
+  filing_status: string | null;
+  job_type: string | null;
+  building_type: string | null;
+  existing_stories: string | null;
+  proposed_stories: string | null;
+  proposed_height: string | null;
+  existing_units: string | null;
+  proposed_units: string | null;
+  floor_area: string | null;
+  job_description: string | null;
+  filing_date: string | null;
+  approved_date: string | null;
+  /** Earliest across all of the job's filings, not only the initial one. */
+  first_permit_date: string | null;
+  signoff_date: string | null;
+}
+
+export type ProjectKind = 'new_building' | 'new_building_existing' | 'alteration' | 'demolition';
+
+/** What a project card shows, already in plain words. */
+export interface Project {
+  jobNumber: string;
+  /** DOB's job type, for analytics. */
+  jobType: string;
+  kind: ProjectKind;
+  title: string;
+  /**
+   * Its active permits are only for a sidewalk shed, a construction fence or
+   * a scaffold. Those projects go last.
+   */
+  siteOnly: boolean;
+  /** "27 stories", "285 ft", "560 apartments", "497,823 sq ft". */
+  facts: string[];
+  description: string;
+  /** "Filed Aug 2025", "Approved Jul 2026", "First permit Jul 2026". */
+  stage: string[];
+  /** For the page description: "27-story new building with 560 apartments." */
+  sentence: string;
+  filedDate: string;
 }
 
 // ---------------------------------------------------------------------------

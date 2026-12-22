@@ -9,6 +9,8 @@
 // BBL has none, the shared lookup falls back to
 // DOB NOW live so a parcel whose permits all expired still shows its
 // history (same data the server-rendered /parcel/{bbl} page uses).
+// Story 29: each job's filing rides on its first active permit row
+// (job_filing), for the project card.
 // ?older=1 returns only the permits older than the table's 2-year window,
 // read live from DOB (story 23); 503 if DOB fails.
 // Empty array for an unknown or invalid BBL. 503 when the DOB NOW lookup
@@ -16,6 +18,7 @@
 // ---------------------------------------------------------------------------
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { withFilings } from '../../lib/jobFilings.js';
 import { fetchOlderDobRows, isValidBbl, lookupParcelRows } from '../../lib/parcelData.js';
 
 export default async function handler(
@@ -55,13 +58,17 @@ export default async function handler(
     return res.status(503).json({ error: 'Permit history lookup failed' });
   }
 
-  res.setHeader(
-    'Cache-Control',
-    'public, s-maxage=21600, stale-while-revalidate=86400',
-  );
-  const rows =
+  // Only active permits get a project card. If the filings can't be read the
+  // permits still go out, cached briefly so the cards come back soon.
+  let filingsOk = true;
+  let rows =
     result.kind === 'active' || result.kind === 'recent' || result.kind === 'expired'
       ? result.rows
       : [];
+  if (result.kind === 'active') ({ rows, ok: filingsOk } = await withFilings(rows));
+  res.setHeader(
+    'Cache-Control',
+    filingsOk ? 'public, s-maxage=21600, stale-while-revalidate=86400' : 'public, s-maxage=60',
+  );
   return res.status(200).json(rows);
 }

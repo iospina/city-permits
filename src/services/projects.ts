@@ -1,0 +1,307 @@
+// ---------------------------------------------------------------------------
+// projects.ts (story 29)
+// The project behind a parcel's permits, from its DOB job filing. A permit is
+// one piece of work; the job filing says what is being built. Pure functions:
+// the API, the server render and the sheet all use them.
+//
+//   Type, size and stage: the job's initial filing (I1). Later filings (S, Z)
+//     are per work type and never set the project's stage.
+//   First permit: the earliest one across all of the job's filings. New
+//     buildings often get theirs under another filing (foundation, fence), so
+//     the I1's own date would be late or missing.
+//   Title of an alteration: its permits' work type when they share one
+//     ("Curb cut"), or the shed, fence or scaffold it is only for.
+//   Never used: cost (0 on many filings) and owner.
+// ---------------------------------------------------------------------------
+
+import type { JobFiling, Permit, Project, ProjectKind } from '../types/index.js';
+import { cleanJobDescription } from '../utils/formatters.js';
+
+/** "Q01275800-S2" -> "Q01275800". */
+export function jobNumberOf(jobFilingNumber: string | undefined): string {
+  return (jobFilingNumber ?? '').trim().split('-')[0];
+}
+
+const KIND: Record<string, ProjectKind> = {
+  'New Building': 'new_building',
+  'ALT-CO - New Building with Existing Elements to Remain': 'new_building_existing',
+  Alteration: 'alteration',
+  'Alteration CO': 'alteration',
+  'Full Demolition': 'demolition',
+};
+
+// ---- Status -----------------------------------------------------------------
+
+const REVIEW = 'Main plans under DOB review';
+const CHANGES = 'DOB asked for changes to the main plans';
+const HOLD = 'On hold';
+const REVOKE = 'DOB may revoke the approval';
+
+/**
+ * Every I1 filing_status in DOB NOW (December 2026) in plain words. null: the
+ * dates already say it (approved, permits issued). A status DOB adds later
+ * shows nothing rather than a DOB code.
+ */
+export const STATUS_TEXT: Readonly<Record<string, string | null>> = {
+  'Permit Entire': null,
+  'Permit Issued': null,
+  Approved: null,
+  'PAA Approved': null,
+
+  // The parcel still has active permits, so only part of the job is done.
+  'LOC Issued': 'Part of the work signed off',
+  'QA Review for LOC': 'Sign-off under DOB review',
+  'Inspection Complete': 'Inspection complete',
+  'CO Issued': 'Certificate of occupancy issued',
+  'TA Certificate of Operation Issued': 'Certificate of operation issued',
+  'PA Certificate of Operation Issued': 'Certificate of operation issued',
+
+  'Plan Examiner Review': REVIEW,
+  'Pending Plan Examiner Assignment': REVIEW,
+  'Chief Plan Examiner/ Assistant Chief Plan Examiner Review': REVIEW,
+  'Pending CPE/ACPE Assignment': REVIEW,
+  'Prof Cert QA Review': REVIEW,
+  'Pending Prof Cert QA Assignment': REVIEW,
+  'Pending QA Assignment': REVIEW,
+  'SO Plan Examiner Review': REVIEW,
+  'Pending SO PE Assignment': REVIEW,
+  'Zoning Plan Examiner Review': REVIEW,
+  'Pending Zoning Plan Examiner Assignment': REVIEW,
+  'Loft Board Review': REVIEW,
+  'Pending Loft Board Submission': REVIEW,
+  'Awaiting Energy Approval': REVIEW,
+  'Pending L2 Review': REVIEW,
+  'Work Without Permit CPE/ACPE Review (LL 158/17)': REVIEW,
+  'Permit Entire - BC/DBC Review': REVIEW,
+
+  Objections: CHANGES,
+  'QA Failed': CHANGES,
+  'Loft Board QA Failed': CHANGES,
+  Disapproved: CHANGES,
+  'Permit Entire - BC/DBC Review Objections': CHANGES,
+
+  Incomplete: 'Main application incomplete',
+  'LL 158-2017-Denied': 'Main application denied',
+  'Filing Withdrawn': 'Main application withdrawn',
+
+  'On Hold': HOLD,
+  'OnHold-NoGoodCheck': HOLD,
+  'On Hold – Administrative Action': HOLD,
+  'On Hold - Admin Review': HOLD,
+  'On Hold - Pending Supersede of Applicant of Record': HOLD,
+  'On Hold - Applicant Supersede Request Required': HOLD,
+  'On Hold - Applicant of Record Withdrawn': HOLD,
+  'On Hold - Special Inspector Withdrew': HOLD,
+  'On Hold - Progress Inspector Withdrew': HOLD,
+  'On Hold - Pending Supersede of Special Inspector': HOLD,
+  'On Hold - Pending Supersede of Progress Inspector': HOLD,
+  'On Hold - Pending Withdrawal of Special Inspector': HOLD,
+  'On Hold - Pending Withdrawal of Progress Inspector': HOLD,
+  'On Hold – Pending Withdrawal of TR': HOLD,
+  'On Hold – Pending Supersede of Owner': HOLD,
+
+  'Intent to Revoke': REVOKE,
+  'Intent to Revoke - Audit Review in Progress': REVOKE,
+  Revoked: 'Approval revoked',
+};
+
+// DOB pads some values ("On Hold  - Applicant Supersede Request Required").
+const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+// ---- Values -----------------------------------------------------------------
+
+/** A positive number, or null for empty, zero or not a number. */
+function positive(v: string | null | undefined): number | null {
+  const n = Number(v);
+  return v && Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Height, unless it can't be right for that many stories (DOB has 9,917 ft). */
+function plausibleHeight(height: number | null, stories: number | null): number | null {
+  if (!height || !stories) return null;
+  const perStory = height / stories;
+  return perStory >= 7 && perStory <= 60 ? height : null;
+}
+
+const count = (n: number, one: string, many: string) =>
+  `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+
+/** Houses for one to three families have homes; bigger buildings, apartments. */
+function unitWords(buildingType: string | null | undefined): [string, string] {
+  return /family/i.test(buildingType ?? '') ? ['home', 'homes'] : ['apartment', 'apartments'];
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function monthYear(iso: string): string {
+  return `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+}
+
+const isDay = (s: string | null | undefined): s is string => /^\d{4}-(0[1-9]|1[0-2])-\d{2}/.test(s ?? '');
+
+// ---- Project ----------------------------------------------------------------
+
+/** Work types that only protect or give access to the site. */
+const SITE_NOUN: Record<string, string> = {
+  'Sidewalk Shed': 'sidewalk shed',
+  'Construction Fence': 'construction fence',
+  'Supported Scaffold': 'scaffold',
+  'Suspended Scaffold': 'scaffold',
+};
+
+/** Too broad to say what a project is. */
+const NEVER_TITLE = new Set(['General Construction', 'Protection and Mechanical Methods']);
+
+const sentenceCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+
+/** "Curb cut", "Sidewalk shed and scaffold", or "Alteration". */
+function alterationTitle(workTypes: string[]): string {
+  const types = [...new Set(workTypes.filter(Boolean))];
+  if (types.length === 1 && !NEVER_TITLE.has(types[0])) return sentenceCase(types[0]);
+  if (types.length > 1 && types.every((t) => t in SITE_NOUN)) {
+    const nouns = [...new Set(types.map((t) => SITE_NOUN[t]))].sort((a, b) =>
+      a === 'sidewalk shed' ? -1 : b === 'sidewalk shed' ? 1 : a.localeCompare(b),
+    );
+    const last = nouns.pop()!;
+    return sentenceCase(nouns.length ? `${nouns.join(', ')} and ${last}` : last);
+  }
+  return 'Alteration';
+}
+
+/**
+ * The project a filing describes, or null for a job type that builds nothing.
+ * workTypes: those of the job's active permits.
+ */
+export function projectFromFiling(f: JobFiling, workTypes: string[] = []): Project | null {
+  const kind = KIND[squash(f.job_type ?? '')];
+  if (!kind) return null;
+
+  const stories = positive(f.proposed_stories);
+  const wasStories = positive(f.existing_stories);
+  const units = positive(f.proposed_units);
+  const wasUnits = positive(f.existing_units);
+  const [one, many] = unitWords(f.building_type);
+  const facts: string[] = [];
+  let title: string;
+  let description = '';
+  let sentence: string;
+
+  if (kind === 'new_building' || kind === 'new_building_existing') {
+    title = 'New building';
+    if (stories) facts.push(count(stories, 'story', 'stories'));
+    const height = plausibleHeight(positive(f.proposed_height), stories);
+    if (height) facts.push(`${Math.round(height).toLocaleString('en-US')} ft`);
+    if (units) facts.push(count(units, one, many));
+    const area = Math.round(positive(f.floor_area) ?? 0);
+    if (area) facts.push(`${area.toLocaleString('en-US')} sq ft`);
+    if (kind === 'new_building_existing') description = 'Keeps parts of the existing building.';
+    sentence = `${stories ? `${stories}-story new building` : 'New building'}${units ? ` with ${count(units, one, many)}` : ''}.`;
+  } else if (kind === 'demolition') {
+    title = wasStories ? `Demolition of ${/^(8|11$|18$)/.test(String(wasStories)) ? 'an' : 'a'} ${wasStories}-story building` : 'Demolition';
+    sentence = `${title}.`;
+  } else {
+    title = alterationTitle(workTypes);
+    description = cleanJobDescription(f.job_description ?? '').replace(/\s+/g, ' ').trim();
+    // DOB cuts descriptions at 255 characters, often mid-sentence.
+    if ((f.job_description ?? '').length >= 250 && !/[.!?)]$/.test(description)) description += '…';
+    if (stories && wasStories && stories !== wasStories) {
+      facts.push(`From ${wasStories} to ${count(stories, 'story', 'stories')}`);
+    }
+    if (units && wasUnits && units !== wasUnits) {
+      facts.push(`From ${wasUnits.toLocaleString('en-US')} to ${count(units, one, many)}`);
+    }
+    sentence = 'Alteration.';
+  }
+
+  return {
+    jobNumber: f.job_number,
+    jobType: squash(f.job_type ?? ''),
+    kind,
+    title,
+    siteOnly: workTypes.length > 0 && workTypes.every((t) => t in SITE_NOUN),
+    facts,
+    description,
+    stage: stageOf(f),
+    sentence,
+    filedDate: isDay(f.filing_date) ? f.filing_date.slice(0, 10) : '',
+  };
+}
+
+/** "Filed Aug 2025", "Approved Jul 2026", "First permit Jul 2026", in date order. */
+function stageOf(f: JobFiling): string[] {
+  const dated = (
+    [
+      ['Filed', f.filing_date],
+      ['Approved', f.approved_date],
+      ['First permit', f.first_permit_date],
+    ] as Array<[string, string | null]>
+  )
+    .filter((d): d is [string, string] => isDay(d[1]))
+    .sort((a, b) => a[1].slice(0, 10).localeCompare(b[1].slice(0, 10)))
+    .map(([label, d]) => `${label} ${monthYear(d)}`);
+
+  const status = squash(f.filing_status ?? '');
+  const text = STATUS_TEXT[status] ?? null;
+  if (!text) return dated;
+  const signed = (status === 'LOC Issued' || status === 'CO Issued') && isDay(f.signoff_date);
+  return [...dated, signed ? `${text} ${monthYear(f.signoff_date!)}` : text];
+}
+
+/**
+ * Projects with actual work first, and those only for a shed, fence or
+ * scaffold last. In each group, new buildings first, then the most recent job.
+ */
+export function sortProjects(projects: Project[]): Project[] {
+  const rank = (p: Project) => (p.kind === 'new_building' || p.kind === 'new_building_existing' ? 0 : 1);
+  return [...projects].sort(
+    (a, b) =>
+      Number(a.siteOnly) - Number(b.siteOnly) ||
+      rank(a) - rank(b) || b.filedDate.localeCompare(a.filedDate) || a.jobNumber.localeCompare(b.jobNumber),
+  );
+}
+
+export interface PermitGroup {
+  /** null: permits whose filing isn't in DOB's dataset. */
+  project: Project | null;
+  /** Each permit with its position in the parcel's active permits. */
+  permits: Array<{ permit: Permit; index: number }>;
+}
+
+/** Active permits under their project; the ones with no filing come last. */
+export function groupPermitsByProject(permits: Permit[], projects: Project[] = []): PermitGroup[] {
+  const groups = new Map<string, PermitGroup>(
+    projects.map((p) => [p.jobNumber, { project: p, permits: [] }]),
+  );
+  const other: PermitGroup = { project: null, permits: [] };
+  permits.forEach((permit, index) => {
+    (groups.get(jobNumberOf(permit.jobFilingNumber)) ?? other).permits.push({ permit, index });
+  });
+  return [...groups.values(), other].filter((g) => g.permits.length > 0);
+}
+
+// ---- Meta description --------------------------------------------------------
+
+const DESCRIPTION_MAX = 160;
+
+/**
+ * The page description when there is a card: the summary, with an
+ * alteration's own description when it fits whole. The date permits run
+ * through is left out here: with no card beside it, next to the building's
+ * size it reads like a completion date.
+ */
+export function describeWithProject(project: Project, summary: string | null | undefined): string {
+  const text = (summary ?? project.sentence).replace(
+    /\s*(The permit runs|Permits run) through [A-Z][a-z]+ \d{4}\.$/,
+    '',
+  );
+  if (project.kind !== 'alteration' || !project.description) return text;
+  const first = project.description.split(/(?<=[.!?])\s+|;\s+/)[0].replace(/[.,;:\s]+$/, '');
+  if (!first) return text;
+  // A shed, fence or scaffold is named by its title instead of "Alteration".
+  const named = text.startsWith(`${project.title}.`) ? project.title : 'Alteration';
+  const what = `${named}: ${/^[A-Z]{2,}\b/.test(first) ? first : first.charAt(0).toLowerCase() + first.slice(1)}.`;
+  const full = text.startsWith(`${named}.`)
+    ? what + text.slice(named.length + 1)
+    : text.replace(/^Alteration(?:, now at|, for [^.]*\.)/, (m) => (m.endsWith('at') ? `${what} Now at` : what));
+  return full.length <= DESCRIPTION_MAX ? full : text;
+}

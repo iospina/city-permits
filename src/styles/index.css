@@ -25,6 +25,8 @@
   --cp-divider: #e0e0e0;
   --cp-divider-strong: #dadce0;
   --cp-card: rgba(120, 120, 128, 0.16);
+  /* A card inside a card (story 29): one tone from its parent. */
+  --cp-card-nested: var(--cp-surface);
   --cp-focus: #1a73e8;
   --cp-link: #0062cf;
   --cp-linkedin: #0a66c2;
@@ -52,6 +54,14 @@
   /* Story 25 summary card: Building Reports' gradient, blue to warm. */
   --cp-summary-from: #CFD9E6;
   --cp-summary-to: #FBF6EE;
+  /* Project icon squares (story 29): Apple's system palette. */
+  --cp-project-building: #5856d6;
+  --cp-project-alteration: #ffcc00;
+  --cp-project-demolition: #ff3b30;
+  --cp-project-site: #008299;
+  --cp-on-project: #ffffff;
+  --cp-on-project-alteration: #000000;
+  --cp-on-project-site: #ffffff;
   --cp-prompt-bg: #f1f6fe;
   --cp-prompt-border: #d3e3fd;
 
@@ -87,6 +97,7 @@
     --cp-divider: rgba(255, 255, 255, 0.1);
     --cp-divider-strong: rgba(255, 255, 255, 0.2);
     --cp-card: rgba(118, 118, 128, 0.24);
+    --cp-card-nested: var(--cp-hover); /* secondary text stays above 4.5:1 */
     --cp-focus: #8ab4f8;
     --cp-link: #8ab4f8;
     --cp-linkedin: #70b5f9;
@@ -110,6 +121,14 @@
     --cp-on-saved: #202124;
     --cp-summary-from: #2B3442;
     --cp-summary-to: #3A342C;
+    /* Apple's dark variants. Its dark teal is light: black icon on it. */
+    --cp-project-building: #5e5ce6;
+    --cp-project-alteration: #ffd60a;
+    --cp-project-demolition: #ff453a;
+    --cp-project-site: #40c8e0;
+    --cp-on-project: #ffffff;
+    --cp-on-project-alteration: #000000;
+    --cp-on-project-site: #000000;
     --cp-prompt-bg: rgba(138, 180, 248, 0.12);
     --cp-prompt-border: rgba(138, 180, 248, 0.24);
 
@@ -1216,6 +1235,140 @@ ul {
    Permit Card
    =========================================================================== */
 
+/* ---- Project card (story 29) ----
+   Each level sits inside its parent, one tone apart: sheet, project, permit.
+   More space between projects (16px) than between permits (8px). */
+.cp-project-card {
+  padding: 14px 12px;
+  background: var(--cp-card);
+  border-radius: 12px;
+}
+
+.cp-project-card + .cp-project-card {
+  margin-top: 16px;
+}
+
+/* The whole header opens and closes the card: the chevron's button is
+   stretched over it, so there is one control and one focus ring. */
+.cp-card-toggle {
+  position: relative;
+}
+
+.cp-card-toggle .cp-permit-chevron::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+
+.cp-project-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+/* "Other permits" has no icon: its text lines up with the other cards'. */
+.cp-project-header--no-icon {
+  padding-left: 44px;
+}
+
+/* Color goes only on this square. */
+.cp-project-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+.cp-project-icon .material-symbols-outlined {
+  font-size: 20px;
+  font-variation-settings: 'FILL' 1, 'wght' 700, 'GRAD' 0, 'opsz' 20;
+}
+
+.cp-project-icon--building {
+  background: var(--cp-project-building);
+  color: var(--cp-on-project);
+}
+
+.cp-project-icon--alteration {
+  background: var(--cp-project-alteration);
+  color: var(--cp-on-project-alteration);
+}
+
+.cp-project-icon--demolition {
+  background: var(--cp-project-demolition);
+  color: var(--cp-on-project);
+}
+
+.cp-project-icon--site {
+  background: var(--cp-project-site);
+  color: var(--cp-on-project-site);
+}
+
+.cp-project-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cp-project-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 24px;
+  color: var(--cp-text);
+}
+
+.cp-project-facts,
+.cp-project-description {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cp-text);
+}
+
+.cp-project-description--cut {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.cp-project-item {
+  white-space: nowrap;
+}
+
+.cp-project-stage,
+.cp-project-count {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cp-text-2);
+}
+
+.cp-project-body {
+  margin-top: 12px;
+}
+
+/* A single permit's details, straight in the project card. */
+.cp-project-single {
+  padding-top: 8px;
+  border-top: 1px solid var(--cp-divider);
+}
+
+.cp-section-totals {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--cp-text-2);
+}
+
 .cp-permit-card {
   background: var(--cp-card);
   border-radius: 12px;
@@ -1233,6 +1386,53 @@ ul {
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 10px;
+}
+
+/* A permit inside its project. */
+.cp-permit-card--nested {
+  background: var(--cp-card-nested);
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+.cp-permit-card--nested .cp-permit-header {
+  margin-bottom: 0;
+}
+
+.cp-permit-nested-body {
+  margin-top: 8px;
+}
+
+/* "Plumbing · Expires Dec 25, 2026". The dot sits in a gutter at the left of
+   the date, and the row is shifted so that gutter is clipped at the start of
+   a line: when the date wraps, no dot is left on either line. */
+.cp-permit-title--closed {
+  overflow: hidden;
+}
+
+.cp-permit-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-left: -11px;
+}
+
+.cp-permit-title-line > * {
+  position: relative;
+  padding-left: 11px;
+}
+
+.cp-permit-expires {
+  font-size: 13px;
+  color: var(--cp-text-2);
+  white-space: nowrap;
+}
+
+.cp-permit-dot {
+  position: absolute;
+  left: 0;
+  width: 11px;
+  text-align: center;
 }
 
 /* Title and tag in one text flow (story 20). */
