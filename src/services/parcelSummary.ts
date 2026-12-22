@@ -17,6 +17,8 @@
 //   Only protection permits: "Permits here are for a sidewalk shed."
 //   The date is the latest expiration among active permits. It says when
 //   permits run through, never when work will finish.
+//   With a project card (story 29) the card says what is being built, so the
+//   summary doesn't: "Now at the <stage> stage. Permits run through ..."
 // Only past permits:
 //   "The most recent permit here, for plumbing, ran through November 2026."
 //   (Expired and signed-off permits don't say when work ended, only when
@@ -151,6 +153,8 @@ export function summarizeParcel(parcel: Parcel, now: Date = new Date()): string 
     stage.length > MAX_STAGE_TYPES
       ? `${stage.slice(0, MAX_STAGE_TYPES).join(', ')} and other stages`
       : `${list(stage)} stage`;
+
+  if (parcel.projects?.length) return `Now at the ${phrase}.${runs}`;
 
   const nb = active.some((p) => NB_CITATION.test(p.jobDescription || ''));
   const opening = nb

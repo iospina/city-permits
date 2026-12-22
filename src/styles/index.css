@@ -1216,6 +1216,64 @@ ul {
    Permit Card
    =========================================================================== */
 
+/* ---- Project card (story 29) ----
+   What the job is building, above that job's permits. Outlined, so it reads
+   as the heading of the filled permit cards below it. */
+.cp-project + .cp-project {
+  margin-top: 24px;
+}
+
+.cp-project-card {
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  border: 1px solid var(--cp-divider-strong);
+  border-radius: 12px;
+}
+
+.cp-project-icon {
+  flex: none;
+  font-size: 24px;
+  color: var(--cp-icon);
+}
+
+.cp-project-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cp-project-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 24px;
+  color: var(--cp-text);
+}
+
+.cp-project-facts,
+.cp-project-description {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cp-text);
+}
+
+.cp-project-stage {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cp-text-2);
+}
+
+.cp-project-other {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--cp-text);
+}
+
 .cp-permit-card {
   background: var(--cp-card);
   border-radius: 12px;

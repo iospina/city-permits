@@ -87,3 +87,24 @@ CREATE TABLE IF NOT EXISTS parcel_summaries (
   summary       TEXT NOT NULL,
   generated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Story 29: one row per DOB NOW job (w9ak-ipjd) behind a permit in the table,
+-- from its initial filing. Rebuilt by the nightly sync (lib/jobFilings.ts).
+CREATE TABLE IF NOT EXISTS job_filings (
+  job_number         TEXT PRIMARY KEY,
+  filing_status      TEXT,
+  job_type           TEXT,
+  building_type      TEXT,
+  existing_stories   TEXT,
+  proposed_stories   TEXT,
+  proposed_height    TEXT,
+  existing_units     TEXT,
+  proposed_units     TEXT,
+  floor_area         TEXT,
+  job_description    TEXT,
+  filing_date        TEXT,
+  approved_date      TEXT,
+  first_permit_date  TEXT,
+  signoff_date       TEXT,
+  synced_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

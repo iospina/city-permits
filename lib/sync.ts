@@ -29,7 +29,9 @@
 
 import { getPool } from './db.js';
 import { historyWindowStart } from './historyWindow.js';
+import { syncJobFilings, type JobFilingsResult } from './jobFilings.js';
 import { nycToday } from './nycDate.js';
+import { jobNumberOf } from '../src/services/projects.js';
 import { updateSummaries, type SummariesResult, type SummaryRow } from './summaries.js';
 
 const DOB_NOW_URL = 'https://data.cityofnewyork.us/resource/rbx6-tga4.json';
@@ -65,6 +67,8 @@ export interface SyncResult {
   loadMs: number;
   /** Story 25: one-line summaries; null if that step failed (non-fatal). */
   summaries: SummariesResult | null;
+  /** Story 29: job filings; null if that step failed (non-fatal). */
+  filings: JobFilingsResult | null;
 }
 
 interface DobNowRow {
@@ -110,7 +114,7 @@ export async function runSync(options: SyncOptions = {}): Promise<SyncResult> {
 
   const where = syncWhere();
   const expected = await countPermits(where);
-  const { rows, pages } = await fetchIntoStaging(where);
+  const { rows, jobs, pages } = await fetchIntoStaging(where);
   const loadMs = Date.now() - startedAt;
   assertComplete(rows.length, expected);
 
@@ -124,6 +128,7 @@ export async function runSync(options: SyncOptions = {}): Promise<SyncResult> {
       durationMs: Date.now() - startedAt,
       loadMs,
       summaries: null,
+      filings: null,
     };
   }
 
@@ -139,6 +144,16 @@ export async function runSync(options: SyncOptions = {}): Promise<SyncResult> {
     console.warn('[sync] summaries failed:', err);
   }
 
+  // Story 29: the filings behind those permits, for the project cards. Last,
+  // so a slow DOB here can't hold up permits or summaries; on failure last
+  // night's filings stay.
+  let filings: JobFilingsResult | null = null;
+  try {
+    filings = await syncJobFilings(jobs, fetchDobJson);
+  } catch (err) {
+    console.warn('[sync] job filings failed:', err);
+  }
+
   return {
     dryRun: false,
     rowsSynced: rows.length,
@@ -147,6 +162,7 @@ export async function runSync(options: SyncOptions = {}): Promise<SyncResult> {
     durationMs: Date.now() - startedAt,
     loadMs,
     summaries,
+    filings,
   };
 }
 
@@ -265,9 +281,10 @@ async function fetchPage(where: string, offset: number): Promise<DobNowRow[]> {
  */
 async function fetchIntoStaging(
   where: string,
-): Promise<{ rows: SummaryRow[]; pages: number }> {
+): Promise<{ rows: SummaryRow[]; jobs: Set<string>; pages: number }> {
   const pool = getPool();
   const rows: SummaryRow[] = [];
+  const jobs = new Set<string>();
   let pages = 0;
   let nextOffset = 0;
   // Set by the first short page (the end) or by any failure.
@@ -297,7 +314,11 @@ async function fetchIntoStaging(
             const { text, values } = buildBatchInsert('permits_staging', page.slice(i, i + INSERT_BATCH_SIZE));
             await client.query(text, values);
           }
-          for (const r of page) rows.push(summaryRow(r));
+          for (const r of page) {
+            rows.push(summaryRow(r));
+            const job = jobNumberOf(r.job_filing_number);
+            if (job) jobs.add(job);
+          }
         }
       } catch (err) {
         stop = true;
@@ -316,7 +337,7 @@ async function fetchIntoStaging(
     await pool.end();
   }
 
-  return { rows, pages };
+  return { rows, jobs, pages };
 }
 
 async function dropStaging(): Promise<void> {

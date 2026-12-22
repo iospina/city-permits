@@ -26,7 +26,8 @@ export default async function handler(
     const result = await runSync();
     console.info(
       `[sync-permits] ok rows=${result.rowsSynced} ` +
-        `expected=${result.rowsExpected} pages=${result.pagesFetched} load_ms=${result.loadMs} ms=${result.durationMs}`,
+        `expected=${result.rowsExpected} pages=${result.pagesFetched} load_ms=${result.loadMs} ms=${result.durationMs} ` +
+        `filings=${result.filings ? `${result.filings.stored}/${result.filings.jobs} in ${result.filings.durationMs}ms` : 'failed'}`,
     );
     return res.status(200).json({ ok: true, ...result });
   } catch (err) {

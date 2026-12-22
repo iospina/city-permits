@@ -128,6 +128,11 @@ export const AnalyticsEvents = {
   SAVED_LIST_OPENED: 'saved_list_opened',
   /** Story 25: a sheet with a one-line summary opened. { bbl } */
   SUMMARY_SHOWN: 'summary_shown',
+  /**
+   * Story 29: a sheet with a project card opened, once per parcel opened.
+   * { bbl, job_type (DOB's, of the first card), project_count }
+   */
+  PROJECT_CARD_SHOWN: 'project_card_shown',
   SAVED_LIST_ITEM_OPENED: 'saved_list_item_opened',
   WATCH_PROMPT_SHOWN: 'watch_prompt_shown',
   WATCH_PROMPT_YES: 'watch_prompt_yes',

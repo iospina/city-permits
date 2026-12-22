@@ -8,6 +8,8 @@ vi.mock('../lib/parcelData.js', () => ({
   fetchOlderDobRows: (b: string) => older(b),
   isValidBbl: (b: string) => /^[1-5]\d{9}$/.test(b),
 }));
+const filings = vi.fn(async (rows: unknown[]) => ({ rows, ok: true }));
+vi.mock('../lib/jobFilings.js', () => ({ withFilings: (r: unknown[]) => filings(r) }));
 const { default: handler } = await import('../api/parcels/[bbl]');
 
 function call(bbl: string, extra: Record<string, string> = {}) {
@@ -26,6 +28,16 @@ describe('/api/parcels/{bbl} (story 17)', () => {
     const res = await call('3029770001');
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual([{ bbl: '3029770001' }]);
+  });
+
+  it('active parcels carry their filings; unreadable filings are cached only briefly (story 29)', async () => {
+    lookup.mockResolvedValue({ kind: 'active', rows: [{ bbl: '4006680005' }] });
+    filings.mockResolvedValueOnce({ rows: [{ bbl: '4006680005', job_filing: {} }], ok: true });
+    expect((await call('4006680005')).body).toEqual([{ bbl: '4006680005', job_filing: {} }]);
+    filings.mockResolvedValueOnce({ rows: [{ bbl: '4006680005' }], ok: false });
+    const res = await call('4006680005');
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('public, s-maxage=60');
   });
 
   it('recent parcels (past permits in the table, story 23) return their rows', async () => {

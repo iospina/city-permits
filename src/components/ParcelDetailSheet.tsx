@@ -19,6 +19,7 @@ import { useFitHeight } from '../hooks/useFitHeight';
 import { useOlderPermits } from '../hooks/useOlderPermits';
 import type { Parcel } from '../types';
 import PermitCard from './PermitCard';
+import ProjectCard from './ProjectCard';
 import EmptyState from './EmptyState';
 import PermitHistorySection from './PermitHistorySection';
 import AboutParcelSection from './AboutParcelSection';
@@ -27,6 +28,7 @@ import { isInternalDevice } from '../services/internalOptOut';
 import { findVenueAliasByBbl } from '../services/venueAliases';
 import { formatStreetAddress, formatBorough } from '../utils/formatters';
 import { summarizeParcel, summaryParts } from '../services/parcelSummary';
+import { groupPermitsByProject } from '../services/projects';
 import { nycToday } from '../../lib/nycDate';
 import {
   RESEARCH_FORM_URL,
@@ -117,6 +119,23 @@ export default function ParcelDetailSheet({
   );
   useEffect(() => {
     if (summaryText) track(AnalyticsEvents.SUMMARY_SHOWN, { bbl: parcel.bbl });
+    // Once per parcel opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parcel.bbl]);
+
+  // ---- Story 29: permits under their project --------------------------------
+  const permitGroups = useMemo(
+    () => groupPermitsByProject(parcel.activePermits, parcel.projects),
+    [parcel],
+  );
+  const firstProject = parcel.projects?.[0];
+  useEffect(() => {
+    if (!firstProject) return;
+    track(AnalyticsEvents.PROJECT_CARD_SHOWN, {
+      bbl: parcel.bbl,
+      job_type: firstProject.jobType,
+      project_count: parcel.projects!.length,
+    });
     // Once per parcel opened.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parcel.bbl]);
@@ -531,53 +550,61 @@ export default function ParcelDetailSheet({
             {activeOpen && (
               <div className="cp-section-body cp-section-animate">
                 {parcel.activePermits.length > 0 ? (
-                  parcel.activePermits.map((p, i) => (
-                    <Fragment key={`${p.trackingNumber}-${i}`}>
-                      <PermitCard
-                        permit={p}
-                        expandable
-                        onExpand={() => handlePermitExpand(i)}
-                      />
-                      {inviteAfterIndex === i && (
-                        <div
-                          className="cp-alerts-prompt cp-research-invite"
-                          role="region"
-                          aria-label="Research invite"
-                        >
-                          <div className="cp-alerts-prompt-body">
-                            <span
-                              className="material-symbols-outlined cp-alerts-prompt-icon"
-                              aria-hidden="true"
-                            >
-                              feedback
-                            </span>
-                            <div>
-                              <p className="cp-alerts-prompt-title">
-                                Use this for work or your neighborhood?
-                              </p>
-                              <p className="cp-alerts-prompt-text">
-                                Tell me how in 15 minutes. I'm building this solo, and
-                                your answer shapes what comes next.
-                              </p>
-                            </div>
-                          </div>
-                          <div className="cp-alerts-prompt-actions">
-                            <button className="cp-text-btn" onClick={handleInviteNo}>
-                              No thanks
-                            </button>
-                            <a
-                              className="cp-filled-btn"
-                              href={researchUrl}
-                              target="_blank"
-                              rel="noopener"
-                              onClick={handleInviteYes}
-                            >
-                              Tell me
-                            </a>
-                          </div>
-                        </div>
+                  permitGroups.map(({ project, permits }) => (
+                    <div key={project?.jobNumber ?? 'other'} className="cp-project">
+                      {project && <ProjectCard project={project} />}
+                      {!project && firstProject && (
+                        <h3 className="cp-project-other">Other permits</h3>
                       )}
-                    </Fragment>
+                      {permits.map(({ permit: p, index: i }) => (
+                        <Fragment key={`${p.trackingNumber}-${i}`}>
+                          <PermitCard
+                            permit={p}
+                            expandable
+                            onExpand={() => handlePermitExpand(i)}
+                          />
+                          {inviteAfterIndex === i && (
+                            <div
+                              className="cp-alerts-prompt cp-research-invite"
+                              role="region"
+                              aria-label="Research invite"
+                            >
+                              <div className="cp-alerts-prompt-body">
+                                <span
+                                  className="material-symbols-outlined cp-alerts-prompt-icon"
+                                  aria-hidden="true"
+                                >
+                                  feedback
+                                </span>
+                                <div>
+                                  <p className="cp-alerts-prompt-title">
+                                    Use this for work or your neighborhood?
+                                  </p>
+                                  <p className="cp-alerts-prompt-text">
+                                    Tell me how in 15 minutes. I'm building this solo, and
+                                    your answer shapes what comes next.
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="cp-alerts-prompt-actions">
+                                <button className="cp-text-btn" onClick={handleInviteNo}>
+                                  No thanks
+                                </button>
+                                <a
+                                  className="cp-filled-btn"
+                                  href={researchUrl}
+                                  target="_blank"
+                                  rel="noopener"
+                                  onClick={handleInviteYes}
+                                >
+                                  Tell me
+                                </a>
+                              </div>
+                            </div>
+                          )}
+                        </Fragment>
+                      ))}
+                    </div>
                   ))
                 ) : (
                   <EmptyState parcelId={parcel.parcelId} />

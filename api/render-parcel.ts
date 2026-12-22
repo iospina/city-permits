@@ -28,6 +28,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { getStoredSummary, isIndexable, lookupParcelRows, type ParcelLookup } from '../lib/parcelData.js';
+import { withFilings } from '../lib/jobFilings.js';
+import { describeWithProject } from '../src/services/projects.js';
 import { summarizeParcel } from '../src/services/parcelSummary.js';
 import { nycToday } from '../lib/nycDate.js';
 import { getSiteUrl } from '../lib/site.js';
@@ -296,13 +298,23 @@ async function renderParcel(req: VercelRequest, res: VercelResponse) {
     getSsrModule(),
     getStoredSummary(bbl),
   ]);
+  // Story 29: the filings behind the active permits, for the project cards.
+  let filingsOk = true;
+  if (result.kind === 'active') {
+    const filed = await withFilings(result.rows);
+    result.rows = filed.rows;
+    filingsOk = filed.ok;
+  }
   const parcel = parcelFromLookup(result, ssr);
   // Story 25: the one-line summary rides in the SSR payload so the hydrated
   // sheet shows exactly this text. Parcels in the permits table use the
   // nightly summary; older history read live from DOB is summarized now.
+  // With a project card the summary is worded without the project (story 29),
+  // so it is made here; the nightly one is the wording with no card.
   if (parcel) {
+    const nightly = result.kind === 'active' || result.kind === 'recent';
     parcel.summary =
-      (result.kind === 'active' || result.kind === 'recent' ? stored : null) ??
+      (nightly && !parcel.projects?.length ? stored : null) ??
       summarizeParcel(parcel);
     parcel.dataAsOf ??= nycToday();
   }
@@ -319,6 +331,7 @@ async function renderParcel(req: VercelRequest, res: VercelResponse) {
     // Active, or past permits issued in the last 2 years (story 23).
     indexable = true;
   }
+  if (!filingsOk) cache = CACHE_ERROR;
 
   html = upsertHeadTag(
     html,
@@ -329,7 +342,11 @@ async function renderParcel(req: VercelRequest, res: VercelResponse) {
   if (parcel) {
     const title = buildTitle(parcel);
     // Story 25: the summary is the page's description when there is one.
-    const description = parcel.summary || buildDescription(parcel);
+    // Story 29: with a project card, what is being built comes first.
+    const project = parcel.projects?.[0];
+    const description = project
+      ? describeWithProject(project, parcel.summary)
+      : parcel.summary || buildDescription(parcel);
     const ogTitle = buildOgTitle(parcel);
     const ogImage = `${site}/api/og/${bbl}`;
 

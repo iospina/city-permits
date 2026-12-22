@@ -13,9 +13,10 @@
 //      recent issuedDate (falling back to approvedDate).
 // ---------------------------------------------------------------------------
 
-import type { RawPermitRow, Permit, Parcel, ParcelPoint } from '../types';
+import type { RawPermitRow, Permit, Parcel, ParcelPoint, Project } from '../types';
 import { isPermitActive } from './permitStatus';
 import { findVenueAliasByBbl } from './venueAliases';
+import { jobNumberOf, projectFromFiling, sortProjects } from './projects';
 
 // ---- helpers ---------------------------------------------------------------
 
@@ -157,6 +158,17 @@ function deriveLatestPermitSummary(activePermits: Permit[]): string | null {
   return latest.workPermitText || latest.jobDescription || null;
 }
 
+/** Story 29: projects of the jobs with active permits, from the filings on the rows. */
+function projectsFrom(rows: RawPermitRow[], active: Permit[]): Project[] {
+  const activeJobs = new Set(active.map((p) => jobNumberOf(p.jobFilingNumber)));
+  const projects = rows
+    .map((r) => r.job_filing)
+    .filter((f): f is NonNullable<typeof f> => Boolean(f && activeJobs.has(f.job_number)))
+    .map(projectFromFiling)
+    .filter((p): p is Project => p !== null);
+  return sortProjects(projects);
+}
+
 // ---- public API ------------------------------------------------------------
 
 /**
@@ -187,6 +199,7 @@ export function groupRowsIntoParcels(rows: RawPermitRow[]): Parcel[] {
     const permits = groupRows.map(toPermit);
     const active = permits.filter((p) => p.isActive);
     const history = permits.filter((p) => !p.isActive);
+    const projects = projectsFrom(groupRows, active);
 
     const lat = toNumber(representative.latitude);
     const lng = toNumber(representative.longitude);
@@ -226,6 +239,7 @@ export function groupRowsIntoParcels(rows: RawPermitRow[]): Parcel[] {
       hasActivePermit: active.length > 0,
       activePermits: active,
       permitHistory: history,
+      ...(projects.length ? { projects } : {}),
       latestPermitSummary: deriveLatestPermitSummary(active),
       subAddresses: [...subAddrs],
       ...dataAsOfFrom(groupRows),
