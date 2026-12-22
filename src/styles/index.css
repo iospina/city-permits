@@ -61,6 +61,7 @@
   --cp-project-site: #008299;
   --cp-on-project: #ffffff;
   --cp-on-project-alteration: #000000;
+  --cp-on-project-site: #ffffff;
   --cp-prompt-bg: #f1f6fe;
   --cp-prompt-border: #d3e3fd;
 
@@ -120,14 +121,14 @@
     --cp-on-saved: #202124;
     --cp-summary-from: #2B3442;
     --cp-summary-to: #3A342C;
-    /* Apple's dark variants. Its dark teal needs a black icon, so this one is
-       lifted just enough to keep the white one readable. */
+    /* Apple's dark variants. Its dark teal is light: black icon on it. */
     --cp-project-building: #5e5ce6;
     --cp-project-alteration: #ffd60a;
     --cp-project-demolition: #ff453a;
-    --cp-project-site: #0a93ad;
+    --cp-project-site: #40c8e0;
     --cp-on-project: #ffffff;
     --cp-on-project-alteration: #000000;
+    --cp-on-project-site: #000000;
     --cp-prompt-bg: rgba(138, 180, 248, 0.12);
     --cp-prompt-border: rgba(138, 180, 248, 0.24);
 
@@ -1304,7 +1305,7 @@ ul {
 
 .cp-project-icon--site {
   background: var(--cp-project-site);
-  color: var(--cp-on-project);
+  color: var(--cp-on-project-site);
 }
 
 .cp-project-text {
