@@ -279,6 +279,72 @@ export function groupPermitsByProject(permits: Permit[], projects: Project[] = [
   return [...groups.values(), other].filter((g) => g.permits.length > 0);
 }
 
+// ---- Past permits (story 30) --------------------------------------------------
+
+export interface PastGroup {
+  /** null: permits whose filing isn't in DOB's dataset. */
+  project: Project | null;
+  /** Newest first. */
+  permits: Permit[];
+}
+
+const issuedDay = (p: Permit) => (isDay(p.issuedDate) ? p.issuedDate.slice(0, 10) : '');
+
+/** Newest first by issue date; never issued last. */
+const newestFirst = (permits: Permit[]) =>
+  [...permits].sort((a, b) => issuedDay(b).localeCompare(issuedDay(a)));
+
+/**
+ * Splits a parcel's past permits by project. byProject: those of projects
+ * with active permits, by job number, shown inside their card. finished: the
+ * rest, for Permit History, by their most recent permit, with the ones that
+ * have no filing last. Joined by job number only, never by description.
+ */
+export function groupPastPermits(
+  past: Permit[],
+  active: Project[] = [],
+  filings: JobFiling[] = [],
+): { byProject: Map<string, Permit[]>; finished: PastGroup[] } {
+  const byJob = new Map<string, Permit[]>();
+  for (const p of newestFirst(past)) {
+    const job = jobNumberOf(p.jobFilingNumber);
+    byJob.set(job, [...(byJob.get(job) ?? []), p]);
+  }
+
+  const byProject = new Map<string, Permit[]>();
+  for (const { jobNumber } of active) {
+    const permits = byJob.get(jobNumber);
+    if (permits) byProject.set(jobNumber, permits);
+    byJob.delete(jobNumber);
+  }
+
+  const filed = new Map(filings.map((f) => [f.job_number, f]));
+  const finished: PastGroup[] = [];
+  const other: Permit[] = [];
+  // Map order: by each job's most recent permit, since past was sorted.
+  for (const [job, permits] of byJob) {
+    const filing = filed.get(job);
+    const project = filing ? projectFromFiling(filing, permits.map((p) => p.workType)) : null;
+    if (project) finished.push({ project, permits });
+    else other.push(...permits);
+  }
+  if (other.length) finished.push({ project: null, permits: newestFirst(other) });
+  return { byProject, finished };
+}
+
+/**
+ * "Sep 2023 to Dec 2023", or "Jul 2023 · Signed off". Issue and expiration
+ * are the two dates DOB records; neither says when the work ended.
+ */
+export function pastDates(p: Permit): string[] {
+  const issued = isDay(p.issuedDate) ? monthYear(p.issuedDate) : '';
+  if (p.permitStatus === 'Signed-off') return [issued, 'Signed off'].filter(Boolean);
+  const expired = isDay(p.expiredDate) ? monthYear(p.expiredDate) : '';
+  if (issued && expired && issued !== expired) return [`${issued} to ${expired}`];
+  if (issued) return [issued];
+  return expired ? [`Expired ${expired}`] : [];
+}
+
 // ---- Meta description --------------------------------------------------------
 
 const DESCRIPTION_MAX = 160;

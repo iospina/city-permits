@@ -15,6 +15,7 @@ import {
   resolveWorkPermitSuffix,
   formatSuffixTooltip,
 } from '../utils/formatters';
+import { pastDates } from '../services/projects';
 
 interface PermitCardProps {
   permit: Permit;
@@ -230,7 +231,7 @@ function trackExpand(permit: Permit): void {
   track(AnalyticsEvents.PERMIT_DETAILS_EXPANDED, { trackingNumber: permit.trackingNumber });
 }
 
-function ChevronButton({ open, label, onClick }: { open: boolean; label: string; onClick: () => void }) {
+export function ChevronButton({ open, label, onClick }: { open: boolean; label: string; onClick: () => void }) {
   return (
     <button type="button" className="cp-permit-chevron" onClick={onClick} aria-expanded={open} aria-label={label}>
       <span
@@ -271,12 +272,23 @@ export function PermitFields({ permit, showWorkType = false }: { permit: Permit;
 
 /**
  * A permit inside a project card (story 29). Closed: work type and
- * expiration. Open: everything the permit card shows.
+ * expiration; a past one (story 30) is quieter and says its dates, like
+ * "Structural · Sep 2023 to Dec 2023". Open: everything the permit card shows.
+ * detailsInHtml: keep the closed details in the markup, hidden, so the server
+ * HTML has them.
  */
-export function NestedPermitCard({ permit, onExpand }: { permit: Permit; onExpand?: () => void }) {
+export function NestedPermitCard({
+  permit,
+  onExpand,
+  detailsInHtml = false,
+}: {
+  permit: Permit;
+  onExpand?: () => void;
+  detailsInHtml?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const title = titleOf(permit);
-  const expires = expiresText(permit);
+  const dates = permit.isActive ? [expiresText(permit)].filter(Boolean) : pastDates(permit);
   const toggle = () => {
     setOpen(!open);
     if (!open) {
@@ -285,23 +297,24 @@ export function NestedPermitCard({ permit, onExpand }: { permit: Permit; onExpan
     }
   };
   return (
-    <div className="cp-permit-card cp-permit-card--nested">
+    <div className={`cp-permit-card cp-permit-card--nested${permit.isActive ? '' : ' cp-permit-card--past'}`}>
       <div className="cp-permit-header cp-card-toggle">
         <span className="cp-permit-title cp-permit-title--closed">
           <span className="cp-permit-title-line">
             <span className="cp-permit-category">{title}</span>
-            {!open && expires && (
-              <span className="cp-permit-expires">
-                <span className="cp-permit-dot"> · </span>
-                {expires}
-              </span>
-            )}
+            {!open &&
+              dates.map((text) => (
+                <span key={text} className="cp-permit-expires">
+                  <span className="cp-permit-dot"> · </span>
+                  {text}
+                </span>
+              ))}
           </span>
         </span>
         <ChevronButton open={open} label={`${open ? 'Hide' : 'Show'} details for ${title} permit`} onClick={toggle} />
       </div>
-      {open && (
-        <div className="cp-permit-nested-body">
+      {(open || detailsInHtml) && (
+        <div className="cp-permit-nested-body" hidden={!open}>
           <PermitFields permit={permit} />
         </div>
       )}

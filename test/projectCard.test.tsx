@@ -12,7 +12,7 @@ vi.mock('../src/services/analytics', async (importOriginal) => {
   const real = await importOriginal<typeof import('../src/services/analytics')>();
   return { ...real, track: vi.fn(), initAnalytics: vi.fn() };
 });
-vi.mock('../src/hooks/useOlderPermits', () => ({ useOlderPermits: () => [] }));
+vi.mock('../src/hooks/useOlderPermits', () => ({ useOlderPermits: () => ({ permits: [], filings: [] }) }));
 
 import ParcelDetailSheet from '../src/components/ParcelDetailSheet';
 import { attachFilings, collapseFilings } from '../lib/jobFilings';
@@ -75,7 +75,7 @@ describe('project card (story 29)', () => {
     const own = p.activePermits.filter((x) => x.jobFilingNumber.startsWith('Q01275800')).length;
     expect(nested(cards()[0]).length).toBe(own);
     expect(text(cards()[0], '.cp-project-count')).toBe(`${own} active permits`);
-    expect(document.querySelector('.cp-permit-field')).toBeNull();
+    expect(cards()[0].querySelector('.cp-permit-field')).toBeNull();
   });
 
   it('three projects and a permit with no filing: totals, order, titles and icons', () => {
@@ -92,7 +92,7 @@ describe('project card (story 29)', () => {
 
   it('several projects: the first opens, the rest start closed and keep their header', () => {
     sheet(parcelOf('3054840001'));
-    expect(cards().map((c) => c.querySelector('.cp-project-body') !== null)).toEqual([true, false, false, false]);
+    expect(cards().map((c) => !c.querySelector<HTMLElement>('.cp-project-body')!.hidden)).toEqual([true, false, false, false]);
     expect(text(cards()[1], '.cp-project-stage')).toMatch(/^Filed /);
     fireEvent.click(toggle(cards()[3]));
     expect(nested(cards()[3]).map((n) => n.textContent)).toEqual([expect.stringContaining('Plumbing · Expires Feb 16, 2027')]);

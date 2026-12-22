@@ -45,6 +45,8 @@ export interface Parcel {
   permitHistory: Permit[];
   /** Story 29: the projects behind the active permits, in display order. */
   projects?: Project[];
+  /** Story 30: filings of the jobs with past permits and nothing active. */
+  pastFilings?: JobFiling[];
   latestPermitSummary: string | null;
   /**
    * All unique "house_no street_name" combinations seen across permit rows
@@ -121,7 +123,7 @@ export interface RawPermitRow {
   longitude: string;
   /** When our table loaded the row; unset on rows read live from DOB. */
   synced_at?: string;
-  /** Story 29: the job's filing, on its first active permit row (lib/jobFilings.ts). */
+  /** Story 29: the job's filing, on its first permit row (lib/jobFilings.ts). */
   job_filing?: JobFiling;
   // Additional fields may exist; we only declare the ones we use.
   [key: string]: string | JobFiling | undefined;

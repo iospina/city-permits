@@ -89,6 +89,12 @@ export const AnalyticsEvents = {
   PARCEL_DETAIL_VIEWED: 'parcel_detail_viewed',
   PERMIT_DETAILS_EXPANDED: 'permit_details_expanded',
   PERMIT_HISTORY_EXPANDED: 'permit_history_expanded',
+  /**
+   * Story 30: a project's past permits opened, from its closed line or, for a
+   * finished project, from its card in Permit History.
+   * { bbl, job_type (DOB's; null for permits with no filing), past_count }
+   */
+  PAST_PERMITS_EXPANDED: 'past_permits_expanded',
   ABOUT_PARCEL_EXPANDED: 'about_parcel_expanded',
   EMPTY_STATE_VIEWED: 'empty_state_viewed',
   PARCEL_SHEET_CLOSED: 'parcel_sheet_closed',

@@ -13,7 +13,7 @@
 //      recent issuedDate (falling back to approvedDate).
 // ---------------------------------------------------------------------------
 
-import type { RawPermitRow, Permit, Parcel, ParcelPoint, Project } from '../types';
+import type { JobFiling, RawPermitRow, Permit, Parcel, ParcelPoint, Project } from '../types';
 import { isPermitActive } from './permitStatus';
 import { findVenueAliasByBbl } from './venueAliases';
 import { jobNumberOf, projectFromFiling, sortProjects } from './projects';
@@ -173,6 +173,14 @@ function projectsFrom(rows: RawPermitRow[], active: Permit[]): Project[] {
   return sortProjects(projects);
 }
 
+/** Story 30: filings of jobs with nothing active, for Permit History's cards. */
+function pastFilingsFrom(rows: RawPermitRow[], active: Permit[]): JobFiling[] {
+  const activeJobs = new Set(active.map((p) => jobNumberOf(p.jobFilingNumber)));
+  return rows
+    .map((r) => r.job_filing)
+    .filter((f): f is JobFiling => Boolean(f && !activeJobs.has(f.job_number)));
+}
+
 // ---- public API ------------------------------------------------------------
 
 /**
@@ -204,6 +212,7 @@ export function groupRowsIntoParcels(rows: RawPermitRow[]): Parcel[] {
     const active = permits.filter((p) => p.isActive);
     const history = permits.filter((p) => !p.isActive);
     const projects = projectsFrom(groupRows, active);
+    const pastFilings = pastFilingsFrom(groupRows, active);
 
     const lat = toNumber(representative.latitude);
     const lng = toNumber(representative.longitude);
@@ -244,6 +253,7 @@ export function groupRowsIntoParcels(rows: RawPermitRow[]): Parcel[] {
       activePermits: active,
       permitHistory: history,
       ...(projects.length ? { projects } : {}),
+      ...(pastFilings.length ? { pastFilings } : {}),
       latestPermitSummary: deriveLatestPermitSummary(active),
       subAddresses: [...subAddrs],
       ...dataAsOfFrom(groupRows),

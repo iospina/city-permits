@@ -298,10 +298,10 @@ async function renderParcel(req: VercelRequest, res: VercelResponse) {
     getSsrModule(),
     getStoredSummary(bbl),
   ]);
-  // Story 29: the filings behind the active permits, for the project cards.
+  // The filings behind the permits, for the project cards (stories 29, 30).
   let filingsOk = true;
-  if (result.kind === 'active') {
-    const filed = await withFilings(result.rows);
+  if (result.kind === 'active' || result.kind === 'recent' || result.kind === 'expired') {
+    const filed = await withFilings(result.rows, { liveForMissing: result.kind === 'expired' });
     result.rows = filed.rows;
     filingsOk = filed.ok;
   }
