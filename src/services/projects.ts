@@ -170,8 +170,8 @@ export function projectFromFiling(f: JobFiling): Project | null {
   } else {
     title = 'Alteration';
     description = cleanJobDescription(f.job_description ?? '').replace(/\s+/g, ' ').trim();
-    // DOB cuts descriptions at 255 characters.
-    if ((f.job_description ?? '').length >= 255) description += '…';
+    // DOB cuts descriptions at 255 characters, often mid-sentence.
+    if ((f.job_description ?? '').length >= 250 && !/[.!?)]$/.test(description)) description += '…';
     if (stories && wasStories && stories !== wasStories) {
       facts.push(`From ${wasStories} to ${count(stories, 'story', 'stories')}`);
     }

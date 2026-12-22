@@ -5,6 +5,7 @@
 // services/projects.ts.
 // ---------------------------------------------------------------------------
 
+import { Fragment } from 'react';
 import type { Project, ProjectKind } from '../types';
 
 const ICON: Record<ProjectKind, string> = {
@@ -13,6 +14,23 @@ const ICON: Record<ProjectKind, string> = {
   alteration: 'construction',
   demolition: 'domain_disabled',
 };
+
+/** "a · b · c", breaking only between items, never inside "497,823 sq ft". */
+function Items({ items }: { items: string[] }) {
+  return (
+    <>
+      {items.map((item, i) => (
+        <Fragment key={item}>
+          {i > 0 && ' '}
+          <span className="cp-project-item">
+            {item}
+            {i < items.length - 1 && ' ·'}
+          </span>
+        </Fragment>
+      ))}
+    </>
+  );
+}
 
 export default function ProjectCard({ project }: { project: Project }) {
   const { kind, title, facts, description, stage } = project;
@@ -23,9 +41,9 @@ export default function ProjectCard({ project }: { project: Project }) {
       </span>
       <div className="cp-project-text">
         <h3 className="cp-project-title">{title}</h3>
-        {facts.length > 0 && <p className="cp-project-facts">{facts.join(' · ')}</p>}
+        {facts.length > 0 && <p className="cp-project-facts"><Items items={facts} /></p>}
         {description && <p className="cp-project-description">{description}</p>}
-        {stage.length > 0 && <p className="cp-project-stage">{stage.join(' · ')}</p>}
+        {stage.length > 0 && <p className="cp-project-stage"><Items items={stage} /></p>}
       </div>
     </div>
   );

@@ -1260,6 +1260,10 @@ ul {
   color: var(--cp-text);
 }
 
+.cp-project-item {
+  white-space: nowrap;
+}
+
 .cp-project-stage {
   margin: 6px 0 0;
   font-size: 13px;
