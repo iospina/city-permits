@@ -1419,6 +1419,11 @@ ul {
   padding: 4px 12px;
 }
 
+/* After a single permit's details, the line keeps their margins. */
+.cp-project-single + .cp-past > .cp-past-header {
+  padding-inline: 0;
+}
+
 .cp-past-title {
   font-size: 13px;
   line-height: 24px;
