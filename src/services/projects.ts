@@ -247,17 +247,20 @@ export function groupPermitsByProject(permits: Permit[], projects: Project[] = [
 const DESCRIPTION_MAX = 160;
 
 /**
- * The page description when there is a card: what is being built, then the
- * stage. The date permits run through is left out here: next to the
- * building's size it reads like a completion date.
+ * The page description when there is a card: the summary, with an
+ * alteration's own description when it fits whole. The date permits run
+ * through is left out here: with no card beside it, next to the building's
+ * size it reads like a completion date.
  */
 export function describeWithProject(project: Project, summary: string | null | undefined): string {
-  const stage = (summary ?? '').replace(/\s*(The permit runs|Permits run) through [A-Z][a-z]+ \d{4}\.$/, '');
-  let what = project.sentence;
-  if (project.kind === 'alteration' && project.description) {
-    const first = project.description.split(/(?<=[.!?])\s+|;\s+/)[0].replace(/[.,;:\s]+$/, '');
-    const text = `Alteration: ${/^[A-Z]{2,}\b/.test(first) ? first : first.charAt(0).toLowerCase() + first.slice(1)}.`;
-    if (first && text.length + stage.length + 1 <= DESCRIPTION_MAX) what = text;
-  }
-  return `${what} ${stage}`.trim();
+  const text = (summary ?? project.sentence).replace(
+    /\s*(The permit runs|Permits run) through [A-Z][a-z]+ \d{4}\.$/,
+    '',
+  );
+  if (project.kind !== 'alteration' || !project.description) return text;
+  const first = project.description.split(/(?<=[.!?])\s+|;\s+/)[0].replace(/[.,;:\s]+$/, '');
+  if (!first) return text;
+  const what = `Alteration: ${/^[A-Z]{2,}\b/.test(first) ? first : first.charAt(0).toLowerCase() + first.slice(1)}.`;
+  const full = text.replace(/^Alteration(?:, now at|, for [^.]*\.|\.)/, (m) => (m.endsWith('at') ? `${what} Now at` : what));
+  return full.length <= DESCRIPTION_MAX ? full : text;
 }

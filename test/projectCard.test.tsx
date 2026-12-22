@@ -17,7 +17,7 @@ vi.mock('../src/hooks/useOlderPermits', () => ({ useOlderPermits: () => [] }));
 import ParcelDetailSheet from '../src/components/ParcelDetailSheet';
 import { attachFilings, collapseFilings } from '../lib/jobFilings';
 import { groupRowsIntoParcels } from '../src/services/parcelGrouping';
-import { summarizeParcel } from '../src/services/parcelSummary';
+import { summarizeParcel, summaryParts } from '../src/services/parcelSummary';
 import { STATUS_TEXT, describeWithProject, projectFromFiling } from '../src/services/projects';
 import { track, AnalyticsEvents } from '../src/services/analytics';
 import type { JobFiling, Parcel } from '../src/types';
@@ -172,26 +172,67 @@ describe('stage (story 29)', () => {
 });
 
 describe('summary and page description (story 29)', () => {
-  it('with a card, the summary says only stage and dates', () => {
-    const p = parcelOf('4006680005');
-    const withCard = summarizeParcel(p)!;
-    expect(withCard).toMatch(/^Now at the .+ stages?\. Permits run through [A-Z][a-z]+ \d{4}\.$/);
-    expect(summarizeParcel({ ...p, projects: undefined })).toMatch(/^New building, now at the/);
+  const summary = (bbl: string) => summarizeParcel(parcelOf(bbl));
+
+  it('says what is being built, its stage and until when permits run', () => {
+    // Its second job is only a construction fence: part of the site, not one more project.
+    expect(summary('4006680005')).toBe(
+      '27-story new building with 560 apartments. Now at the foundation and general construction stage. Permits run through August 2027.',
+    );
+    expect(summary('1000167504')).toBe('Alteration, now at the plumbing stage. Permits run through March 2027.');
+    expect(summary('3011400035')).toBe('Demolition of a 1-story building. Permits run through January 2027.');
   });
 
-  it('the page description combines both, without the date', () => {
-    const p = parcelOf('4006680005');
-    const d = describeWithProject(p.projects![0], summarizeParcel(p));
-    expect(d).toMatch(/^27-story new building with 560 apartments\. Now at the .+ stages?\.$/);
-    expect(d.length).toBeLessThanOrEqual(160);
+  it('several projects: names the first card and counts the others', () => {
+    expect(summary('1006740001')).toBe(
+      'Alteration, now at the plumbing and structural stage. 1 more project here. Permits run through October 2027.',
+    );
   });
 
-  it('an alteration’s description goes in only when it fits whole', () => {
-    const short = projectFromFiling(filing({ job_type: 'Alteration', job_description: 'REPLACE EXISTING BOILER.' }))!;
-    expect(describeWithProject(short, 'Now at the boiler stage. The permit runs through May 2027.')).toBe(
+  it('the stage is the first project’s, not another job’s newer permits', () => {
+    const p = parcelOf('1006740001');
+    p.activePermits = p.activePermits.map((x) =>
+      x.jobFilingNumber.startsWith('M01272657') ? { ...x, issuedDate: '2026-12-20T00:00:00.000' } : x,
+    );
+    expect(summarizeParcel(p)).toMatch(/^Alteration, now at the plumbing and structural stage\./);
+  });
+
+  it('an alteration with only site protection says what for', () => {
+    const p = parcelOf('4006680005');
+    const fence = p.activePermits.filter((x) => x.jobFilingNumber.startsWith('Q01407428'));
+    const only = { ...p, activePermits: fence, projects: p.projects!.filter((x) => x.jobNumber === 'Q01407428') };
+    expect(summarizeParcel(only)).toBe('Alteration, for a construction fence. The permit runs through April 2027.');
+  });
+
+  it('with no filing, the summary is worded as before', () => {
+    expect(summarizeParcel({ ...parcelOf('4006680005'), projects: undefined })).toMatch(/^New building, now at the/);
+  });
+
+  it('medium weight on what is being built, the stage and the date', () => {
+    const em = (t: string) => summaryParts(t).filter((x) => x.em).map((x) => x.text);
+    expect(em(summary('4006680005')!)).toEqual(['27-story new building', 'foundation', 'general construction', 'August 2027']);
+    expect(em(summary('1000167504')!)).toEqual(['Alteration', 'plumbing', 'March 2027']);
+    expect(em(summary('3011400035')!)).toEqual(['Demolition', 'January 2027']);
+  });
+
+  it('the page description is the summary without the date', () => {
+    const p = parcelOf('4006680005');
+    expect(describeWithProject(p.projects![0], summarizeParcel(p))).toBe(
+      '27-story new building with 560 apartments. Now at the foundation and general construction stage.',
+    );
+  });
+
+  it('an alteration’s description goes in the page description only when it fits whole', () => {
+    const alt = (d: string) => projectFromFiling(filing({ job_type: 'Alteration', job_description: d }))!;
+    const short = alt('REPLACE EXISTING BOILER.');
+    expect(describeWithProject(short, 'Alteration, now at the boiler stage. The permit runs through May 2027.')).toBe(
       'Alteration: replace existing boiler. Now at the boiler stage.',
     );
-    const long = projectFromFiling(filing({ job_type: 'Alteration', job_description: 'x '.repeat(100) }))!;
-    expect(describeWithProject(long, 'Now at the boiler stage.')).toBe('Alteration. Now at the boiler stage.');
+    expect(describeWithProject(short, 'Alteration, for a scaffold. Permits run through May 2027.')).toBe(
+      'Alteration: replace existing boiler.',
+    );
+    expect(describeWithProject(alt('x '.repeat(100)), 'Alteration, now at the boiler stage.')).toBe(
+      'Alteration, now at the boiler stage.',
+    );
   });
 });

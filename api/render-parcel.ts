@@ -309,8 +309,8 @@ async function renderParcel(req: VercelRequest, res: VercelResponse) {
   // Story 25: the one-line summary rides in the SSR payload so the hydrated
   // sheet shows exactly this text. Parcels in the permits table use the
   // nightly summary; older history read live from DOB is summarized now.
-  // With a project card the summary is worded without the project (story 29),
-  // so it is made here; the nightly one is the wording with no card.
+  // With projects the summary names the first one from its filing (story 29),
+  // so it is made here; the nightly one is the wording with no filing.
   if (parcel) {
     const nightly = result.kind === 'active' || result.kind === 'recent';
     parcel.summary =
