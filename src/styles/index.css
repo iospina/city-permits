@@ -1580,19 +1580,7 @@ ul {
   text-align: right;
 }
 
-/* The value stays at the right while it fits beside its label; if not, it
-   takes the next line whole, from the left, like the job description. */
-.cp-permit-field--wrap {
-  flex-wrap: wrap;
-}
-
-.cp-permit-field--wrap .cp-permit-value {
-  text-align: left;
-  line-height: 1.5;
-  word-break: break-word;
-}
-
-/* Column layout for job description */
+/* Column layout for job description and work location */
 .cp-permit-field--column {
   flex-direction: column;
   align-items: flex-start;
