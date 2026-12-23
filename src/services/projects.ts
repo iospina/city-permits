@@ -148,10 +148,10 @@ function tidyDescription(raw: string | null | undefined): string {
   return (raw ?? '').length >= 250 && !/[.!?)]$/.test(text) ? `${text}…` : text;
 }
 
-const comparable = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim().replace(/[\s\p{P}]+$/u, '');
+const comparable = (s: string) => s.toLowerCase().replace(/[\s\p{P}]+/gu, ' ').trim();
 
 /**
- * Whether two descriptions say the same: equal but for case, spaces and final
+ * Whether two descriptions say the same: equal but for case, spaces and
  * punctuation, or one is the beginning of the other.
  */
 export function sameDescription(a: string, b: string): boolean {

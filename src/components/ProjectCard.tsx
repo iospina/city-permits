@@ -169,6 +169,10 @@ interface ProjectCardProps {
   /** Whether the parcel has any project: names and aligns the "other" card. */
   hasProjects: boolean;
   defaultOpen: boolean;
+  /** The project was tapped open. */
+  onProjectExpand?: (jobNumber: string) => void;
+  /** Content to put after its permits (the research invite). */
+  afterProject?: (jobNumber: string) => ReactNode;
   /** A permit's details were opened. index: its place in the parcel. */
   onPermitExpand?: (index: number) => void;
   /** Content to put right after a permit (the research invite). */
@@ -182,6 +186,8 @@ export default function ProjectCard({
   detailsInHtml,
   hasProjects,
   defaultOpen,
+  onProjectExpand,
+  afterProject,
   onPermitExpand,
   afterPermit,
 }: ProjectCardProps) {
@@ -202,6 +208,14 @@ export default function ProjectCard({
     if (open) return;
     if (finished) trackPast(bbl, project, past.length);
     setOpenings(openings + 1);
+    if (!project) return;
+    track(AnalyticsEvents.PROJECT_CARD_EXPANDED, {
+      bbl,
+      job_type: project.jobType,
+      active_count: permits.length,
+      permit_auto_opened: Boolean(single),
+    });
+    onProjectExpand?.(project.jobNumber);
   };
 
   return (
@@ -262,11 +276,13 @@ export default function ProjectCard({
             {afterPermit?.(index)}
           </Fragment>
         ))}
+        {!finished && project && afterProject?.(project.jobNumber)}
         {finished ? (
           <PastList permits={past} project={project} description={description} detailsInHtml={detailsInHtml} />
         ) : (
           project && past.length > 0 && <PastPermits bbl={bbl} project={project} description={description} permits={past} />
         )}
+        {finished && project && afterProject?.(project.jobNumber)}
       </div>
     </div>
   );

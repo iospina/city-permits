@@ -3,7 +3,7 @@
 // Keeps the parcel sheet to one ask per visit.
 //
 //   - The email alerts prompt (after Save) always wins and marks the visit.
-//   - The research invite (after the first "Expand Details") shows only if no
+//   - The research invite (after the first project or permit opened) shows only if no
 //     prompt has appeared this visit, only once per device after an answer,
 //     and never on Ignacio's own devices (?internal=1).
 // ---------------------------------------------------------------------------

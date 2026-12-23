@@ -142,6 +142,36 @@ describe('project card (story 29)', () => {
     expect(expands()).toBe(1);
   });
 
+  it('tapping a project open fires project_card_expanded; starting open doesn’t', () => {
+    sheet(parcelOf('3054840001'));
+    const opened = () =>
+      vi.mocked(track).mock.calls.filter(([n]) => n === AnalyticsEvents.PROJECT_CARD_EXPANDED).map(([, p]) => p);
+    expect(opened()).toEqual([]);
+    fireEvent.click(toggle(cards()[1]));
+    fireEvent.click(toggle(cards()[1]));
+    expect(opened()).toEqual([
+      { bbl: '3054840001', job_type: 'Alteration', active_count: 1, permit_auto_opened: true },
+    ]);
+    // "Other permits" isn't a project.
+    fireEvent.click(toggle(cards()[3]));
+    expect(opened()).toHaveLength(1);
+  });
+
+  it('the research invite also shows when a project is opened, once per visit', () => {
+    sessionStorage.clear();
+    localStorage.clear();
+    sheet(parcelOf('3054840001'));
+    const invites = () => document.querySelectorAll('.cp-research-invite').length;
+    expect(invites()).toBe(0);
+    fireEvent.click(toggle(cards()[1]));
+    expect(cards()[1].querySelector('.cp-research-invite')).not.toBeNull();
+    fireEvent.click(toggle(cards()[2]));
+    expect(invites()).toBe(1);
+    expect(
+      vi.mocked(track).mock.calls.filter(([n]) => n === AnalyticsEvents.RESEARCH_INVITE_SHOWN),
+    ).toHaveLength(1);
+  });
+
   it('a single permit whose type the title doesn’t say keeps its work type', () => {
     const p = parcelOf('4006680005');
     const gc = p.activePermits.find((x) => x.workType === 'General Construction')!;
@@ -188,7 +218,8 @@ describe('project card (story 29)', () => {
   it('descriptions that count as the same', () => {
     expect(sameDescription('INSTALL  shed as per plans.', 'Install shed as per plans')).toBe(true);
     expect(sameDescription('Install shed', 'Install shed as per plans.')).toBe(true);
-    expect(sameDescription('Install a shed, as per plans', 'Install a shed as per plans')).toBe(false);
+    expect(sameDescription('Install a shed, as per plans', 'Install a shed as per plans')).toBe(true);
+    expect(sameDescription(`New 8\'-0" construction fence`, `New 8'-0 construction fence`)).toBe(true);
     expect(sameDescription('Install shed', 'Remove shed')).toBe(false);
     expect(sameDescription('', 'Install shed')).toBe(false);
   });

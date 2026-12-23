@@ -140,6 +140,9 @@ describe('Permit History keeps finished projects', () => {
     expect(events(AnalyticsEvents.PAST_PERMITS_EXPANDED)).toEqual([
       { bbl: '1016330013', job_type: 'Alteration', past_count: 6 },
     ]);
+    expect(events(AnalyticsEvents.PROJECT_CARD_EXPANDED)).toEqual([
+      { bbl: '1016330013', job_type: 'Alteration', active_count: 0, permit_auto_opened: false },
+    ]);
   });
 
   it('1011110001: no permit lost or repeated, finished projects by most recent permit', () => {

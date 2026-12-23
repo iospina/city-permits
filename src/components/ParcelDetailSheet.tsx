@@ -339,11 +339,12 @@ export default function ParcelDetailSheet({
     setShowAlertsPrompt(false);
   };
 
-  // ---- Research invite (after the first "Expand Details") -----------------
+  // ---- Research invite (after the first project or permit opened) ---------
   // One ask per visit: the alerts prompt wins, and this invite never shows in
-  // the same visit as it. Rendered right under the card that was expanded.
-  const [inviteAfterIndex, setInviteAfterIndex] = useState<number | null>(null);
-  useEffect(() => setInviteAfterIndex(null), [parcel.parcelId]);
+  // the same visit as it. Rendered under what was opened: a permit's index in
+  // the parcel, or a project's job number.
+  const [inviteAfter, setInviteAfter] = useState<number | string | null>(null);
+  useEffect(() => setInviteAfter(null), [parcel.parcelId]);
 
   // Hidden fields for the research form's webhook (story 12): the parcel,
   // this visitor's PostHog id, and whether this is one of our own devices.
@@ -357,22 +358,22 @@ export default function ParcelDetailSheet({
   if (isInternalDevice()) researchParams.set('internal', '1');
   const researchUrl = `${RESEARCH_FORM_URL}?${researchParams.toString()}`;
 
-  const handlePermitExpand = (index: number) => {
-    if (inviteAfterIndex !== null || showAlertsPrompt) return;
+  const inviteUnder = (opened: number | string) => {
+    if (inviteAfter !== null || showAlertsPrompt) return;
     if (!canShowResearchInvite()) return;
     markPromptShownThisVisit();
-    setInviteAfterIndex(index);
+    setInviteAfter(opened);
     track(AnalyticsEvents.RESEARCH_INVITE_SHOWN, { parcelId: parcel.parcelId, bbl: parcel.bbl });
   };
   const handleInviteYes = () => {
     track(AnalyticsEvents.RESEARCH_INVITE_CLICKED, { parcelId: parcel.parcelId, bbl: parcel.bbl });
     markResearchInviteDone();
-    setInviteAfterIndex(null);
+    setInviteAfter(null);
   };
   const handleInviteNo = () => {
     track(AnalyticsEvents.RESEARCH_INVITE_DISMISSED, { parcelId: parcel.parcelId, bbl: parcel.bbl });
     markResearchInviteDone();
-    setInviteAfterIndex(null);
+    setInviteAfter(null);
   };
 
   // ---- Item 4: Bookmark toggle ---------------------------------------------
@@ -382,7 +383,7 @@ export default function ParcelDetailSheet({
     const willSave = !saved;
     if (willSave && !alertsPromptDone()) {
       setShowAlertsPrompt(true);
-      setInviteAfterIndex(null);
+      setInviteAfter(null);
       markPromptShownThisVisit();
       track(AnalyticsEvents.WATCH_PROMPT_SHOWN, { parcelId: parcel.parcelId, bbl: parcel.bbl });
     }
@@ -447,6 +448,7 @@ export default function ParcelDetailSheet({
         </div>
       </div>
   );
+  const inviteIfAfter = (opened: number | string) => (inviteAfter === opened ? researchInvite : null);
 
   return (
     <div className="cp-sheet-overlay">
@@ -614,8 +616,10 @@ export default function ParcelDetailSheet({
                       past={group.project ? pastPermits.byProject.get(group.project.jobNumber) : undefined}
                       hasProjects={Boolean(firstProject)}
                       defaultOpen={i === 0}
-                      onPermitExpand={handlePermitExpand}
-                      afterPermit={(index) => (inviteAfterIndex === index ? researchInvite : null)}
+                      onProjectExpand={inviteUnder}
+                      afterProject={inviteIfAfter}
+                      onPermitExpand={inviteUnder}
+                      afterPermit={inviteIfAfter}
                     />
                   ))
                 ) : (
@@ -636,6 +640,8 @@ export default function ParcelDetailSheet({
               groups={pastPermits.finished}
               parcelId={parcel.parcelId}
               pastOnly={parcel.activePermits.length === 0}
+              onProjectExpand={inviteUnder}
+              afterProject={inviteIfAfter}
             />
           )}
 
