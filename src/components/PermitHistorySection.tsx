@@ -1,27 +1,27 @@
 // ---------------------------------------------------------------------------
 // PermitHistorySection.tsx
-// Collapsible section showing historical (inactive) permits.
-// Historical cards expand with the same chevron as active ones (story 20).
+// Projects with nothing active (story 30), as the same cards as What's Being
+// Built Here, all closed. Past permits of projects that still have active
+// ones are inside those projects' cards, not here. Closed content stays in
+// the markup, hidden, so the server HTML has it.
 // ---------------------------------------------------------------------------
 
 import { useState } from 'react';
-import type { Permit } from '../types';
-import PermitCard from './PermitCard';
+import type { PastGroup } from '../services/projects';
+import ProjectCard from './ProjectCard';
 import { track, AnalyticsEvents } from '../services/analytics';
 
 interface PermitHistorySectionProps {
-  permits: Permit[];
+  groups: PastGroup[];
   parcelId: string;
-  /** Open on first render (parcels with no active permits, story 17). */
-  defaultExpanded?: boolean;
+  /** The parcel has nothing active: history is the whole story (story 17), so
+   *  it's open on first render and its details are in the server HTML. */
+  pastOnly?: boolean;
 }
 
-export default function PermitHistorySection({
-  permits,
-  parcelId,
-  defaultExpanded = false,
-}: PermitHistorySectionProps) {
-  const [expanded, setExpanded] = useState(defaultExpanded);
+export default function PermitHistorySection({ groups, parcelId, pastOnly = false }: PermitHistorySectionProps) {
+  const [expanded, setExpanded] = useState(pastOnly);
+  const hasProjects = groups.some((g) => g.project);
 
   const toggle = () => {
     const next = !expanded;
@@ -33,31 +33,30 @@ export default function PermitHistorySection({
 
   return (
     <div className="cp-section">
-      <button className="cp-section-header" onClick={toggle}>
+      <button className="cp-section-header" onClick={toggle} aria-expanded={expanded}>
         <span className="cp-section-title">Permit History</span>
         <span
           className="material-symbols-outlined cp-chevron"
+          aria-hidden="true"
           style={{ transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)' }}
         >
           expand_more
         </span>
       </button>
 
-      {expanded && (
-        <div className="cp-section-body cp-section-animate">
-          {permits.length === 0 ? (
-            <p className="cp-section-empty">No permit history available.</p>
-          ) : (
-            permits.map((p, i) => (
-              <PermitCard
-                key={`${p.trackingNumber}-${i}`}
-                permit={p}
-                expandable
-              />
-            ))
-          )}
-        </div>
-      )}
+      <div className="cp-section-body cp-section-animate" hidden={!expanded}>
+        {groups.map(({ project, permits }) => (
+          <ProjectCard
+            key={project?.jobNumber ?? 'other'}
+            bbl={parcelId}
+            group={{ project, permits: [] }}
+            past={permits}
+            hasProjects={hasProjects}
+            defaultOpen={false}
+            detailsInHtml={pastOnly}
+          />
+        ))}
+      </div>
     </div>
   );
 }

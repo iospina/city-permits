@@ -9,7 +9,7 @@
 // ---------------------------------------------------------------------------
 
 import { useEffect, useState } from 'react';
-import type { Parcel, Permit, RawPermitRow } from '../types';
+import type { JobFiling, Parcel, Permit, RawPermitRow } from '../types';
 import { fetchOlderPermitRows } from '../services/dataService';
 import { groupRowsIntoParcels } from '../services/parcelGrouping';
 import { inHistoryWindow } from '../../lib/historyWindow';
@@ -33,8 +33,16 @@ export function olderPermitsFrom(rows: RawPermitRow[], parcel: Parcel): Permit[]
   return [...fetched.activePermits, ...fetched.permitHistory].filter((p) => !shown.has(permitKey(p)));
 }
 
-export function useOlderPermits(parcel: Parcel): Permit[] {
-  const [older, setOlder] = useState<{ bbl: string; permits: Permit[] }>({ bbl: '', permits: [] });
+export interface OlderPermits {
+  permits: Permit[];
+  /** Their jobs' filings, for the project cards (story 30). */
+  filings: JobFiling[];
+}
+
+const NONE: OlderPermits = { permits: [], filings: [] };
+
+export function useOlderPermits(parcel: Parcel): OlderPermits {
+  const [older, setOlder] = useState<OlderPermits & { bbl: string }>({ bbl: '', ...NONE });
   const wanted = needsOlderPermits(parcel);
 
   useEffect(() => {
@@ -42,7 +50,9 @@ export function useOlderPermits(parcel: Parcel): Permit[] {
     let cancelled = false;
     fetchOlderPermitRows(parcel.bbl)
       .then((rows) => {
-        if (!cancelled) setOlder({ bbl: parcel.bbl, permits: olderPermitsFrom(rows, parcel) });
+        if (cancelled) return;
+        const filings = rows.map((r) => r.job_filing).filter((f): f is JobFiling => Boolean(f));
+        setOlder({ bbl: parcel.bbl, permits: olderPermitsFrom(rows, parcel), filings });
       })
       .catch((err) => console.warn('[useOlderPermits]', err));
     return () => {
@@ -52,5 +62,5 @@ export function useOlderPermits(parcel: Parcel): Permit[] {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parcel.bbl, wanted]);
 
-  return older.bbl === parcel.bbl ? older.permits : [];
+  return older.bbl === parcel.bbl ? older : NONE;
 }

@@ -28,8 +28,9 @@ const DOB_NOW_URL = 'https://data.cityofnewyork.us/resource/rbx6-tga4.json';
 /** DOB NOW lookups ran 2 to 4.4 s on Dec 9; 4 s timed out often enough to
  *  turn unknown BBLs into 200s (the outage path). */
 const DOB_TIMEOUT_MS = 8_000;
-/** Cap on history rows pulled live per parcel; keeps the sheet and HTML lean. */
-const DOB_HISTORY_LIMIT = 100;
+/** Cap on history rows pulled live per parcel. The largest had 822 past the
+ *  2-year window in December 2026, so "N past permits" counts them all. */
+const DOB_HISTORY_LIMIT = 1000;
 
 export type ParcelLookup =
   | { kind: 'active'; rows: RawPermitRow[] }

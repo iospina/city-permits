@@ -9,8 +9,8 @@
 // BBL has none, the shared lookup falls back to
 // DOB NOW live so a parcel whose permits all expired still shows its
 // history (same data the server-rendered /parcel/{bbl} page uses).
-// Story 29: each job's filing rides on its first active permit row
-// (job_filing), for the project card.
+// Stories 29 and 30: each job's filing rides on its first permit row
+// (job_filing), for the project cards of active and past permits.
 // ?older=1 returns only the permits older than the table's 2-year window,
 // read live from DOB (story 23); 503 if DOB fails.
 // Empty array for an unknown or invalid BBL. 503 when the DOB NOW lookup
@@ -35,8 +35,11 @@ export default async function handler(
   if (req.query.older === '1') {
     if (!isValidBbl(bbl)) return res.status(200).json([]);
     try {
-      const rows = await fetchOlderDobRows(bbl);
-      res.setHeader('Cache-Control', 'public, s-maxage=21600, stale-while-revalidate=86400');
+      const { rows, ok } = await withFilings(await fetchOlderDobRows(bbl), { liveForMissing: true });
+      res.setHeader(
+        'Cache-Control',
+        ok ? 'public, s-maxage=21600, stale-while-revalidate=86400' : 'public, s-maxage=60',
+      );
       return res.status(200).json(rows);
     } catch (err) {
       console.error('[parcels/bbl] older history lookup failed for', bbl, err);
@@ -58,14 +61,16 @@ export default async function handler(
     return res.status(503).json({ error: 'Permit history lookup failed' });
   }
 
-  // Only active permits get a project card. If the filings can't be read the
-  // permits still go out, cached briefly so the cards come back soon.
+  // If the filings can't be read the permits still go out, cached briefly so
+  // the project cards come back soon.
   let filingsOk = true;
   let rows =
     result.kind === 'active' || result.kind === 'recent' || result.kind === 'expired'
       ? result.rows
       : [];
-  if (result.kind === 'active') ({ rows, ok: filingsOk } = await withFilings(rows));
+  if (rows.length) {
+    ({ rows, ok: filingsOk } = await withFilings(rows, { liveForMissing: result.kind === 'expired' }));
+  }
   res.setHeader(
     'Cache-Control',
     filingsOk ? 'public, s-maxage=21600, stale-while-revalidate=86400' : 'public, s-maxage=60',

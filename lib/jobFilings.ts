@@ -5,7 +5,9 @@
 //
 // Nightly sync: only jobs referenced by permits in the table. DOB can't
 // filter by our list, so we page through every I1 (~581,000 in December
-// 2026) and keep the referenced ones. Loads into staging, is checked, then
+// 2026) and keep the referenced ones. That covers past permits too (story 30),
+// but not jobs whose permits are all older than the table's 2 years: those
+// are read live from DOB, with the older permits themselves. Loads into staging, is checked, then
 // swapped in by renaming, like permits. Story 45 (registered, no permit yet)
 // will need this widened to jobs that have no permit.
 //
@@ -28,8 +30,9 @@ const INSERT_BATCH = 500;
 const MIN_MATCH = 0.9;
 
 const LIVE_TIMEOUT_MS = 6_000;
-const LIVE_JOBS_PER_REQUEST = 25;
-const LIVE_MAX_JOBS = 100;
+const LIVE_JOBS_PER_REQUEST = 50;
+/** The largest parcel's older permits had 529 jobs in December 2026. */
+const LIVE_MAX_JOBS = 600;
 
 const COLUMNS = [
   'job_number', 'filing_status', 'job_type', 'building_type',
@@ -248,10 +251,18 @@ async function fetchLive(jobs: string[]): Promise<JobFiling[]> {
   return collapseFilings(pages.flat());
 }
 
-/** Filings for these jobs. Throws only when both the table and DOB fail. */
-export async function getJobFilings(jobs: string[]): Promise<JobFiling[]> {
+/**
+ * Filings for these jobs. Throws only when both the table and DOB fail.
+ * liveForMissing: also ask DOB for jobs the table doesn't have, for permits
+ * from before the table's window (story 30).
+ */
+export async function getJobFilings(
+  jobs: string[],
+  { liveForMissing = false }: { liveForMissing?: boolean } = {},
+): Promise<JobFiling[]> {
   const valid = [...new Set(jobs)].filter((j) => /^[A-Z0-9]+$/i.test(j));
   if (valid.length === 0) return [];
+  let found: JobFiling[];
   try {
     const rows = await sql`
       SELECT job_number, filing_status, job_type, building_type,
@@ -261,22 +272,26 @@ export async function getJobFilings(jobs: string[]): Promise<JobFiling[]> {
       FROM job_filings
       WHERE job_number = ANY(${valid})
     `;
-    return rows as JobFiling[];
+    found = rows as JobFiling[];
   } catch (err) {
     console.warn('[jobFilings] table read failed; asking DOB:', err instanceof Error ? err.message : err);
-    return fetchLive(valid);
+    // Callers put active jobs first, so a very large parcel keeps its cards.
+    return fetchLive(valid.slice(0, LIVE_MAX_JOBS));
   }
+  if (!liveForMissing) return found;
+  const have = new Set(found.map((f) => f.job_number));
+  const missing = valid.filter((j) => !have.has(j));
+  return missing.length ? [...found, ...(await fetchLive(missing.slice(0, LIVE_MAX_JOBS)))] : found;
 }
 
 /**
- * Put each job's filing on its first active permit row, so the API keeps
- * returning plain permit rows and the client and the server build the same
- * projects from them.
+ * Put each job's filing on its first permit row, so the API keeps returning
+ * plain permit rows and the client and the server build the same projects
+ * from them.
  */
 export function attachFilings(rows: RawPermitRow[], filings: JobFiling[]): RawPermitRow[] {
   const byJob = new Map(filings.map((f) => [f.job_number, f]));
   return rows.map((r) => {
-    if (!isPermitActive(r.permit_status ?? '', r.expired_date)) return r;
     const job = jobNumberOf(r.job_filing_number);
     const filing = byJob.get(job);
     if (!filing) return r;
@@ -285,13 +300,18 @@ export function attachFilings(rows: RawPermitRow[], filings: JobFiling[]): RawPe
   });
 }
 
-/** Rows with their filings. ok is false when the filings couldn't be read. */
-export async function withFilings(rows: RawPermitRow[]): Promise<{ rows: RawPermitRow[]; ok: boolean }> {
-  const jobs = rows
-    .filter((r) => isPermitActive(r.permit_status ?? '', r.expired_date))
-    .map((r) => jobNumberOf(r.job_filing_number));
+/**
+ * Rows with their filings. ok is false when the filings couldn't be read.
+ * liveForMissing: see getJobFilings.
+ */
+export async function withFilings(
+  rows: RawPermitRow[],
+  opts: { liveForMissing?: boolean } = {},
+): Promise<{ rows: RawPermitRow[]; ok: boolean }> {
+  const active = (r: RawPermitRow) => isPermitActive(r.permit_status ?? '', r.expired_date);
+  const jobs = [...rows.filter(active), ...rows.filter((r) => !active(r))].map((r) => jobNumberOf(r.job_filing_number));
   try {
-    return { rows: attachFilings(rows, await getJobFilings(jobs)), ok: true };
+    return { rows: attachFilings(rows, await getJobFilings(jobs, opts)), ok: true };
   } catch (err) {
     console.error('[jobFilings] no filings:', err instanceof Error ? err.message : err);
     return { rows, ok: false };

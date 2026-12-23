@@ -1399,6 +1399,41 @@ ul {
   margin-bottom: 0;
 }
 
+/* A past permit is quieter than an active one (story 30): an outline with no
+   fill, and its work type in the secondary color. */
+.cp-permit-card--past {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--cp-divider-strong);
+}
+
+.cp-permit-card--past .cp-permit-category {
+  font-weight: 400;
+  color: var(--cp-text-2);
+}
+
+.cp-past-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 12px;
+}
+
+/* After a single permit's details, the line keeps their margins. */
+.cp-project-single + .cp-past > .cp-past-header {
+  padding-inline: 0;
+}
+
+.cp-past-title {
+  font-size: 13px;
+  line-height: 24px;
+  color: var(--cp-text-2);
+}
+
+.cp-past-list {
+  padding-top: 4px;
+}
+
 .cp-permit-nested-body {
   margin-top: 8px;
 }

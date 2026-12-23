@@ -170,9 +170,14 @@ function alterationTitle(workTypes: string[]): string {
 
 /**
  * The project a filing describes, or null for a job type that builds nothing.
- * workTypes: those of the job's active permits.
+ * workTypes: those of the job's active permits. allSignedOff: nothing is
+ * active and every permit is signed off (story 30).
  */
-export function projectFromFiling(f: JobFiling, workTypes: string[] = []): Project | null {
+export function projectFromFiling(
+  f: JobFiling,
+  workTypes: string[] = [],
+  { allSignedOff = false }: { allSignedOff?: boolean } = {},
+): Project | null {
   const kind = KIND[squash(f.job_type ?? '')];
   if (!kind) return null;
 
@@ -221,14 +226,14 @@ export function projectFromFiling(f: JobFiling, workTypes: string[] = []): Proje
     siteOnly: workTypes.length > 0 && workTypes.every((t) => t in SITE_NOUN),
     facts,
     description,
-    stage: stageOf(f),
+    stage: stageOf(f, allSignedOff),
     sentence,
     filedDate: isDay(f.filing_date) ? f.filing_date.slice(0, 10) : '',
   };
 }
 
 /** "Filed Aug 2025", "Approved Jul 2026", "First permit Jul 2026", in date order. */
-function stageOf(f: JobFiling): string[] {
+function stageOf(f: JobFiling, allSignedOff: boolean): string[] {
   const dated = (
     [
       ['Filed', f.filing_date],
@@ -241,7 +246,9 @@ function stageOf(f: JobFiling): string[] {
     .map(([label, d]) => `${label} ${monthYear(d)}`);
 
   const status = squash(f.filing_status ?? '');
-  const text = STATUS_TEXT[status] ?? null;
+  // DOB's letter covers one filing, so it's only "part of the work" while
+  // some permit isn't signed off.
+  const text = status === 'LOC Issued' && allSignedOff ? 'Signed off' : (STATUS_TEXT[status] ?? null);
   if (!text) return dated;
   const signed = (status === 'LOC Issued' || status === 'CO Issued') && isDay(f.signoff_date);
   return [...dated, signed ? `${text} ${monthYear(f.signoff_date!)}` : text];
@@ -277,6 +284,76 @@ export function groupPermitsByProject(permits: Permit[], projects: Project[] = [
     (groups.get(jobNumberOf(permit.jobFilingNumber)) ?? other).permits.push({ permit, index });
   });
   return [...groups.values(), other].filter((g) => g.permits.length > 0);
+}
+
+// ---- Past permits (story 30) --------------------------------------------------
+
+export interface PastGroup {
+  /** null: permits whose filing isn't in DOB's dataset. */
+  project: Project | null;
+  /** Newest first. */
+  permits: Permit[];
+}
+
+const issuedDay = (p: Permit) => (isDay(p.issuedDate) ? p.issuedDate.slice(0, 10) : '');
+
+/** Newest first by issue date; never issued last. */
+const newestFirst = (permits: Permit[]) =>
+  [...permits].sort((a, b) => issuedDay(b).localeCompare(issuedDay(a)));
+
+/**
+ * Splits a parcel's past permits by project. byProject: those of projects
+ * with active permits, by job number, shown inside their card. finished: the
+ * rest, for Permit History, by their most recent permit, with the ones that
+ * have no filing last. Joined by job number only, never by description.
+ */
+export function groupPastPermits(
+  past: Permit[],
+  active: Project[] = [],
+  filings: JobFiling[] = [],
+): { byProject: Map<string, Permit[]>; finished: PastGroup[] } {
+  const byJob = new Map<string, Permit[]>();
+  for (const p of newestFirst(past)) {
+    const job = jobNumberOf(p.jobFilingNumber);
+    byJob.set(job, [...(byJob.get(job) ?? []), p]);
+  }
+
+  const byProject = new Map<string, Permit[]>();
+  for (const { jobNumber } of active) {
+    const permits = byJob.get(jobNumber);
+    if (permits) byProject.set(jobNumber, permits);
+    byJob.delete(jobNumber);
+  }
+
+  const filed = new Map(filings.map((f) => [f.job_number, f]));
+  const finished: PastGroup[] = [];
+  const other: Permit[] = [];
+  // Map order: by each job's most recent permit, since past was sorted.
+  for (const [job, permits] of byJob) {
+    const filing = filed.get(job);
+    const project = filing
+      ? projectFromFiling(filing, permits.map((p) => p.workType), {
+          allSignedOff: permits.every((p) => p.permitStatus === 'Signed-off'),
+        })
+      : null;
+    if (project) finished.push({ project, permits });
+    else other.push(...permits);
+  }
+  if (other.length) finished.push({ project: null, permits: newestFirst(other) });
+  return { byProject, finished };
+}
+
+/**
+ * "Sep 2023 to Dec 2023", or "Jul 2023 · Signed off". Issue and expiration
+ * are the two dates DOB records; neither says when the work ended.
+ */
+export function pastDates(p: Permit): string[] {
+  const issued = isDay(p.issuedDate) ? monthYear(p.issuedDate) : '';
+  if (p.permitStatus === 'Signed-off') return [issued, 'Signed off'].filter(Boolean);
+  const expired = isDay(p.expiredDate) ? monthYear(p.expiredDate) : '';
+  if (issued && expired && issued !== expired) return [`${issued} to ${expired}`];
+  if (issued) return [issued];
+  return expired ? [`Expired ${expired}`] : [];
 }
 
 // ---- Meta description --------------------------------------------------------

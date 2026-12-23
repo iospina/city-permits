@@ -12,7 +12,7 @@ vi.mock('../src/services/analytics', async (importOriginal) => {
   const real = await importOriginal<typeof import('../src/services/analytics')>();
   return { ...real, track: vi.fn(), initAnalytics: vi.fn() };
 });
-vi.mock('../src/hooks/useOlderPermits', () => ({ useOlderPermits: () => [] }));
+vi.mock('../src/hooks/useOlderPermits', () => ({ useOlderPermits: () => ({ permits: [], filings: [] }) }));
 
 import ParcelDetailSheet from '../src/components/ParcelDetailSheet';
 import { attachFilings, collapseFilings } from '../lib/jobFilings';
@@ -75,7 +75,7 @@ describe('project card (story 29)', () => {
     const own = p.activePermits.filter((x) => x.jobFilingNumber.startsWith('Q01275800')).length;
     expect(nested(cards()[0]).length).toBe(own);
     expect(text(cards()[0], '.cp-project-count')).toBe(`${own} active permits`);
-    expect(document.querySelector('.cp-permit-field')).toBeNull();
+    expect(cards()[0].querySelector('.cp-permit-field')).toBeNull();
   });
 
   it('three projects and a permit with no filing: totals, order, titles and icons', () => {
@@ -92,7 +92,7 @@ describe('project card (story 29)', () => {
 
   it('several projects: the first opens, the rest start closed and keep their header', () => {
     sheet(parcelOf('3054840001'));
-    expect(cards().map((c) => c.querySelector('.cp-project-body') !== null)).toEqual([true, false, false, false]);
+    expect(cards().map((c) => !c.querySelector<HTMLElement>('.cp-project-body')!.hidden)).toEqual([true, false, false, false]);
     expect(text(cards()[1], '.cp-project-stage')).toMatch(/^Filed /);
     fireEvent.click(toggle(cards()[3]));
     expect(nested(cards()[3]).map((n) => n.textContent)).toEqual([expect.stringContaining('Plumbing · Expires Feb 16, 2027')]);
@@ -129,13 +129,35 @@ describe('project card (story 29)', () => {
     expect(expands()).toBe(0);
   });
 
+  it('the job description shows once: on the project, whole when open', () => {
+    const p = parcelOf('3054840001');
+    sheet(p);
+    const shed = cards()[1];
+    expect(shed.querySelector('.cp-project-description--cut')).not.toBeNull();
+    fireEvent.click(toggle(shed));
+    expect(shed.querySelector('.cp-project-description--cut')).toBeNull();
+    expect(text(shed, '.cp-project-description')).toBe(p.projects![1].description);
+    expect(shed.textContent).not.toContain('Job Description');
+  });
+
+  it('a permit with its own description keeps it', () => {
+    const p = parcelOf('3054840001');
+    const own = 'Repairs to the shed after a storm.';
+    const job = p.projects![1].jobNumber;
+    sheet({
+      ...p,
+      activePermits: p.activePermits.map((x) => (x.jobFilingNumber.startsWith(job) ? { ...x, jobDescription: own } : x)),
+    });
+    expect(cards()[1].textContent).toContain(`Job Description${own}`);
+  });
+
   it('two alterations: work types as title only when all permits share one', () => {
     sheet(parcelOf('1006740001'));
     expect(summaryOf(cards())).toEqual([
       ['Alteration', 'alteration', '4 active permits'],
       ['Curb cut', 'alteration', '1 active permit · Expires Dec 31, 2026'],
     ]);
-    expect(text(cards()[0], '.cp-project-description--cut')).toMatch(/^Removal of existing gas-fired rooftop units/);
+    expect(text(cards()[0], '.cp-project-description')).toMatch(/^Removal of existing gas-fired rooftop units/);
     expect(text(cards()[0], '.cp-project-facts')).toBeNull();
   });
 

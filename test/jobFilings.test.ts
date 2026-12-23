@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 
 describe('withFilings', () => {
-  it('puts each job’s filing on its first active permit row only', async () => {
+  it('puts each job’s filing on its first permit row only', async () => {
     sql.mockResolvedValueOnce([{ job_number: 'B1' }]);
     const { rows, ok } = await withFilings([row('B1-S1'), row('B1-I1'), row('B2-I1')]);
     expect(ok).toBe(true);
@@ -31,6 +31,21 @@ describe('withFilings', () => {
     expect(ok).toBe(true);
     expect(rows[0].job_filing?.job_type).toBe('New Building');
     expect(String(f.mock.calls[0][0])).toContain('starts_with');
+  });
+
+  it('older permits: asks DOB only for the jobs the table doesn’t have (story 30)', async () => {
+    sql.mockResolvedValue([{ job_number: 'B1' }]);
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () => new Response(JSON.stringify([{ job_filing_number: 'B2-I1', job_type: 'Alteration' }])),
+    );
+    const rows = [row('B1-I1'), row('B2-S1')];
+    expect((await withFilings(rows)).rows[1].job_filing).toBeUndefined();
+    expect(f).not.toHaveBeenCalled();
+    const older = await withFilings(rows, { liveForMissing: true });
+    expect(older.rows[1].job_filing?.job_type).toBe('Alteration');
+    const where = new URL(String(f.mock.calls[0][0])).searchParams.get('$where');
+    expect(where).toContain('B2-');
+    expect(where).not.toContain('B1-');
   });
 
   it('keeps the permits when both fail', async () => {

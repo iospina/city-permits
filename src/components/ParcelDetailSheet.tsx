@@ -27,7 +27,7 @@ import { isInternalDevice } from '../services/internalOptOut';
 import { findVenueAliasByBbl } from '../services/venueAliases';
 import { formatStreetAddress, formatBorough } from '../utils/formatters';
 import { summarizeParcel, summaryParts } from '../services/parcelSummary';
-import { groupPermitsByProject } from '../services/projects';
+import { groupPastPermits, groupPermitsByProject } from '../services/projects';
 import { nycToday } from '../../lib/nycDate';
 import {
   RESEARCH_FORM_URL,
@@ -111,10 +111,15 @@ export default function ParcelDetailSheet({
   );
   const summaryDate = formatSummaryDate(parcel.dataAsOf ?? nycToday());
   // Story 23: permits older than the table's 2 years, from DOB, after open.
-  const olderPermits = useOlderPermits(parcel);
-  const history = useMemo(
-    () => (olderPermits.length ? [...parcel.permitHistory, ...olderPermits] : parcel.permitHistory),
-    [parcel.permitHistory, olderPermits],
+  const older = useOlderPermits(parcel);
+  // Story 30: past permits inside their project; Permit History keeps the rest.
+  const pastPermits = useMemo(
+    () =>
+      groupPastPermits([...parcel.permitHistory, ...older.permits], parcel.projects, [
+        ...(parcel.pastFilings ?? []),
+        ...older.filings,
+      ]),
+    [parcel, older],
   );
   useEffect(() => {
     if (summaryText) track(AnalyticsEvents.SUMMARY_SHOWN, { bbl: parcel.bbl });
@@ -604,7 +609,9 @@ export default function ParcelDetailSheet({
                   permitGroups.map((group, i) => (
                     <ProjectCard
                       key={`${parcel.bbl}-${group.project?.jobNumber ?? 'other'}`}
+                      bbl={parcel.bbl}
                       group={group}
+                      past={group.project ? pastPermits.byProject.get(group.project.jobNumber) : undefined}
                       hasProjects={Boolean(firstProject)}
                       defaultOpen={i === 0}
                       onPermitExpand={handlePermitExpand}
@@ -618,18 +625,17 @@ export default function ParcelDetailSheet({
             )}
           </div>
 
-          {/* Section 2: Permit History, only when there is history: the
-              table's last 2 years of past permits (story 23), then older
-              ones read from DOB after the sheet opens, or a parcel's whole
-              history from DOB when nothing is in the window (story 17). */}
-          {history.length > 0 && (
+          {/* Section 2: Permit History, only when some project has nothing
+              active (story 30): from the table's last 2 years (story 23),
+              then older permits read from DOB after the sheet opens, or a
+              parcel's whole history from DOB when nothing is in the window
+              (story 17). */}
+          {pastPermits.finished.length > 0 && (
             <PermitHistorySection
               key={parcel.parcelId}
-              permits={history}
+              groups={pastPermits.finished}
               parcelId={parcel.parcelId}
-              // History is the whole story when nothing is active, so it
-              // opens by default there (and is in the server HTML).
-              defaultExpanded={parcel.activePermits.length === 0}
+              pastOnly={parcel.activePermits.length === 0}
             />
           )}
 
