@@ -74,13 +74,13 @@ describe('4005680043: every past permit belongs to an active project', () => {
     fireEvent.click(building.querySelector('.cp-past-header button')!);
     expect(building.querySelector<HTMLElement>('.cp-past-list')!.hidden).toBe(false);
     expect(pastRows(building).map((r) => text(r, '.cp-permit-title'))).toEqual([
-      'Structural · Sep 2023 to Dec 2023',
-      'General Construction · Jul 2023 to Dec 2023',
-      'Foundation · Jul 2023 · Signed off',
-      'Support of Excavation · May 2023 · Signed off',
-      'Foundation · May 2023 to Dec 2023',
-      'Foundation · Feb 2023 to Dec 2023',
-      'Foundation · Jun 2022 to Oct 2026',
+      'Structural Sep 2023 to Dec 2023',
+      'General Construction Jul 2023 to Dec 2023',
+      'Foundation Jul 2023 · Signed off',
+      'Support of Excavation May 2023 · Signed off',
+      'Foundation May 2023 to Dec 2023',
+      'Foundation Feb 2023 to Dec 2023',
+      'Foundation Jun 2022 to Oct 2026',
     ]);
     expect(events(AnalyticsEvents.PAST_PERMITS_EXPANDED)).toEqual([
       { bbl: '4005680043', job_type: 'New Building', past_count: 7 },
@@ -183,7 +183,7 @@ describe('3029770001: only past permits', () => {
     expect(text(card, '.cp-project-title')).toMatch(/^Demolition/);
     expect(text(card, '.cp-project-count')).toMatch(/^1 past permit · /);
     expect(card.querySelector<HTMLElement>('.cp-project-body')!.hidden).toBe(true);
-    expect(text(pastRows(card)[0], '.cp-permit-title')).toBe('Full Demolition · Feb 2026 · Signed off');
+    expect(text(pastRows(card)[0], '.cp-permit-title')).toBe('Full Demolition Feb 2026 · Signed off');
     expect(text(document, '.cp-section-totals')).toBeNull();
     expect(events(AnalyticsEvents.PROJECT_CARD_SHOWN)).toEqual([]);
   });

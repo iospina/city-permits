@@ -197,7 +197,8 @@ function DetailFields({ permit }: { permit: Permit }) {
       <span className="cp-permit-label">Approved</span>
       <span className="cp-permit-value">{formatDate(permit.approvedDate)}</span>
     </div>
-    <div className="cp-permit-field">
+    {/* Most are one word or two; a long list gets its own line. */}
+    <div className="cp-permit-field cp-permit-field--wrap">
       <span className="cp-permit-label">Work Location</span>
       <span className="cp-permit-value">{permit.workLocation || '—'}</span>
     </div>
@@ -251,9 +252,9 @@ export function expiresText(permit: Permit): string {
 }
 
 /**
- * A permit inside a project card (story 29). Closed: work type and
- * expiration; a past one (story 30) is quieter and says its dates, like
- * "Structural · Sep 2023 to Dec 2023". Open: everything the permit card shows,
+ * A permit inside a project card (story 29). Closed: work type, with its
+ * expiration under it; a past one (story 30) is quieter and says its dates, like
+ * "Structural" over "Sep 2023 to Dec 2023". Open: everything the permit card shows,
  * and its job description only when the project's (projectDescription) doesn't
  * say the same.
  *
@@ -294,7 +295,7 @@ export function NestedPermitCard({
   return (
     <div className={`cp-permit-card cp-permit-card--nested${permit.isActive ? '' : ' cp-permit-card--past'}`}>
       <div className="cp-permit-header cp-card-toggle">
-        <span className="cp-permit-title cp-permit-title--closed">
+        <span className="cp-permit-title">
           <span className="cp-permit-title-line">
             {datesOnly ? (
               <span className="cp-permit-category">
@@ -304,14 +305,12 @@ export function NestedPermitCard({
             ) : (
               <span className="cp-permit-category">{titled && only ? 'Active permit' : title}</span>
             )}
-            {!open &&
-              !datesOnly &&
-              dates.map((text) => (
-                <span key={text} className="cp-permit-expires">
-                  <span className="cp-permit-dot"> · </span>
-                  {text}
-                </span>
-              ))}
+            {!open && !datesOnly && dates.length > 0 && (
+              <>
+                {' '}
+                <span className="cp-permit-expires">{dates.join(' · ')}</span>
+              </>
+            )}
           </span>
         </span>
         <ChevronButton open={open} label={`${open ? 'Hide' : 'Show'} details for ${title} permit`} onClick={toggle} />

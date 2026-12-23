@@ -1433,13 +1433,6 @@ ul {
   margin-top: 8px;
 }
 
-/* "Plumbing · Expires Dec 25, 2026". The dot sits in a gutter at the left of
-   the date, and the row is shifted so that gutter is clipped at the start of
-   a line: when the date wraps, no dot is left on either line. */
-.cp-permit-title--closed {
-  overflow: hidden;
-}
-
 /* Read by screen readers, not shown. */
 .cp-permit-title-line .cp-sr-only {
   position: absolute;
@@ -1451,29 +1444,16 @@ ul {
   white-space: nowrap;
 }
 
+/* "Plumbing" over "Expires Dec 25, 2026". */
 .cp-permit-title-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  margin-left: -11px;
-}
-
-.cp-permit-title-line > * {
   position: relative;
-  padding-left: 11px;
+  display: flex;
+  flex-direction: column;
 }
 
 .cp-permit-expires {
   font-size: 13px;
   color: var(--cp-text-2);
-  white-space: nowrap;
-}
-
-.cp-permit-dot {
-  position: absolute;
-  left: 0;
-  width: 11px;
-  text-align: center;
 }
 
 /* Title and tag in one text flow (story 20). */
@@ -1598,6 +1578,18 @@ ul {
   font-size: 13px;
   color: var(--cp-text);
   text-align: right;
+}
+
+/* The value stays at the right while it fits beside its label; if not, it
+   takes the next line whole, from the left, like the job description. */
+.cp-permit-field--wrap {
+  flex-wrap: wrap;
+}
+
+.cp-permit-field--wrap .cp-permit-value {
+  text-align: left;
+  line-height: 1.5;
+  word-break: break-word;
 }
 
 /* Column layout for job description */
