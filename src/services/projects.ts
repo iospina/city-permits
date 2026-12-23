@@ -139,6 +139,40 @@ function monthYear(iso: string): string {
 
 const isDay = (s: string | null | undefined): s is string => /^\d{4}-(0[1-9]|1[0-2])-\d{2}/.test(s ?? '');
 
+// ---- Job descriptions -------------------------------------------------------
+
+/** A DOB job description, ready to read. */
+function tidyDescription(raw: string | null | undefined): string {
+  const text = cleanJobDescription(raw ?? '').replace(/\s+/g, ' ').trim();
+  // DOB cuts descriptions at 255 characters, often mid-sentence.
+  return (raw ?? '').length >= 250 && !/[.!?)]$/.test(text) ? `${text}…` : text;
+}
+
+const comparable = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim().replace(/[\s\p{P}]+$/u, '');
+
+/**
+ * Whether two descriptions say the same: equal but for case, spaces and final
+ * punctuation, or one is the beginning of the other.
+ */
+export function sameDescription(a: string, b: string): boolean {
+  const [x, y] = [comparable(a), comparable(b)];
+  return Boolean(x && y) && (x.startsWith(y) || y.startsWith(x));
+}
+
+/**
+ * The description a project card shows: the filing's, or a longer version of
+ * it from one of its permits. '' when the card has none, as in new buildings.
+ */
+export function cardDescription(project: Project, permits: Permit[]): string {
+  if (!project.description) return '';
+  let longest = project.description;
+  for (const p of permits) {
+    const text = tidyDescription(p.jobDescription);
+    if (sameDescription(text, project.description) && comparable(text).length > comparable(longest).length) longest = text;
+  }
+  return longest;
+}
+
 // ---- Project ----------------------------------------------------------------
 
 /** Work types that only protect or give access to the site. */
@@ -206,9 +240,7 @@ export function projectFromFiling(
     sentence = `${title}.`;
   } else {
     title = alterationTitle(workTypes);
-    description = cleanJobDescription(f.job_description ?? '').replace(/\s+/g, ' ').trim();
-    // DOB cuts descriptions at 255 characters, often mid-sentence.
-    if ((f.job_description ?? '').length >= 250 && !/[.!?)]$/.test(description)) description += '…';
+    description = tidyDescription(f.job_description);
     if (stories && wasStories && stories !== wasStories) {
       facts.push(`From ${wasStories} to ${count(stories, 'story', 'stories')}`);
     }
