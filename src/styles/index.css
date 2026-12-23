@@ -49,6 +49,9 @@
   /* Saved place marker on the map (story 27): the list's bookmark circle,
      made opaque (dark mode's tile is translucent over the sheet). */
   --cp-marker-saved: #ffe5cc;
+  /* Selected: Apple system orange, like the map's clusters. */
+  --cp-marker-selected: #ff9500;
+  --cp-on-marker-selected: #ffffff;
   --cp-saved-ui: #c93400;
   --cp-on-saved: #ffffff;
   /* Story 25 summary card: Building Reports' gradient, blue to warm. */
@@ -117,6 +120,8 @@
     --cp-saved-text: #ff9f0a; /* 5:1 on --cp-tile-saved over the sheet */
     /* --cp-tile-saved over the sheet (#202124), opaque. */
     --cp-marker-saved: #513d1e;
+    --cp-marker-selected: #ff9f0a;
+    --cp-on-marker-selected: #000000;
     --cp-saved-ui: #ff9f0a;
     --cp-on-saved: #202124;
     --cp-summary-from: #2B3442;
@@ -2129,8 +2134,8 @@ ul {
 .cp-saved-marker--selected {
   width: 40px;
   height: 40px;
-  background: var(--cp-saved-ui);
-  color: var(--cp-on-saved);
+  background: var(--cp-marker-selected);
+  color: var(--cp-on-marker-selected);
   z-index: 2;
 }
 
