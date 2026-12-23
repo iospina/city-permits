@@ -30,8 +30,9 @@ const INSERT_BATCH = 500;
 const MIN_MATCH = 0.9;
 
 const LIVE_TIMEOUT_MS = 6_000;
-const LIVE_JOBS_PER_REQUEST = 25;
-const LIVE_MAX_JOBS = 100;
+const LIVE_JOBS_PER_REQUEST = 50;
+/** The largest parcel's older permits had 529 jobs in December 2026. */
+const LIVE_MAX_JOBS = 600;
 
 const COLUMNS = [
   'job_number', 'filing_status', 'job_type', 'building_type',

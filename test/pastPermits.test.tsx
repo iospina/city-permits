@@ -20,7 +20,7 @@ import ParcelDetailSheet from '../src/components/ParcelDetailSheet';
 import { attachFilings, collapseFilings } from '../lib/jobFilings';
 import { renderParcelApp } from '../src/entry-server';
 import { groupRowsIntoParcels } from '../src/services/parcelGrouping';
-import { pastDates } from '../src/services/projects';
+import { groupPastPermits, pastDates } from '../src/services/projects';
 import { track, AnalyticsEvents } from '../src/services/analytics';
 import type { Parcel, Permit } from '../src/types';
 
@@ -97,11 +97,11 @@ describe('4005680043: every past permit belongs to an active project', () => {
     expect(text(row, '.cp-permit-expired-tag')).toContain('Expired');
   });
 
-  it('a project with one active permit: its row, then the closed line', () => {
+  it('a project with one active permit: its details, then the closed line', () => {
     sheet(parcelOf('4005680043'));
     const fence = cards("What's Being Built Here").find((c) => text(c, '.cp-project-title') === 'Construction fence')!;
     const body = [...fence.querySelector('.cp-project-body')!.children].map((e) => e.className);
-    expect(body).toEqual(['cp-permit-card cp-permit-card--nested', 'cp-past']);
+    expect(body).toEqual(['cp-project-single', 'cp-past']);
   });
 
   it('past permits are in the server HTML', () => {
@@ -166,7 +166,7 @@ describe('3029770001: only past permits', () => {
     expect(section('Permit History')!.querySelector<HTMLElement>('.cp-section-body')!.hidden).toBe(false);
     const [card] = cards('Permit History');
     expect(text(card, '.cp-project-title')).toMatch(/^Demolition/);
-    expect(text(card, '.cp-project-count')).toBe('1 past permit');
+    expect(text(card, '.cp-project-count')).toMatch(/^1 past permit · /);
     expect(card.querySelector<HTMLElement>('.cp-project-body')!.hidden).toBe(true);
     expect(text(document, '.cp-section-totals')).toBeNull();
     expect(events(AnalyticsEvents.PROJECT_CARD_SHOWN)).toEqual([]);
@@ -177,6 +177,18 @@ describe('3029770001: only past permits', () => {
     expect(html).toContain('Permit History');
     expect(html).toContain('Filing Reason');
   });
+});
+
+describe('status of a finished project', () => {
+  const stage = (signed: boolean) => {
+    const p = parcelOf('3029770001');
+    const permitHistory = signed
+      ? p.permitHistory
+      : [...p.permitHistory, { ...p.permitHistory[0], trackingNumber: 'x', permitStatus: 'Permit Issued' }];
+    return groupPastPermits(permitHistory, [], p.pastFilings).finished[0].project!.stage.at(-1);
+  };
+  it('every permit signed off: "Signed off"', () => expect(stage(true)).toBe('Signed off Apr 2026'));
+  it('one that wasn’t: still part of the work', () => expect(stage(false)).toBe('Part of the work signed off Apr 2026'));
 });
 
 it('dates of a past permit', () => {

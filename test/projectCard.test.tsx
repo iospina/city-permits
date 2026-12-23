@@ -83,8 +83,8 @@ describe('project card (story 29)', () => {
     expect(text(document.body, '.cp-section-totals')).toBe('3 projects · 9 active permits');
     expect(summaryOf(cards())).toEqual([
       ['New building', 'building', '6 active permits'],
-      ['Sidewalk shed', 'site', '1 active permit'],
-      ['Construction fence', 'site', '1 active permit'],
+      ['Sidewalk shed', 'site', '1 active permit · Expires Mar 7, 2027'],
+      ['Construction fence', 'site', '1 active permit · Expires May 18, 2027'],
       ['Other permits', null, '1 active permit'],
     ]);
     expect(text(cards()[3], '.cp-project-description')).toBe("Their project filing isn't in DOB's public data.");
@@ -109,21 +109,24 @@ describe('project card (story 29)', () => {
     expect(expands()).toBe(1);
   });
 
-  it('a single permit is a row too, and its details are in the markup', () => {
+  it('a project with a single permit opens straight to its details', () => {
     sheet(parcelOf('3054840001'));
     const shed = cards()[1];
     fireEvent.click(toggle(shed));
-    // Opening the project isn't opening a permit.
-    expect(expands()).toBe(0);
-    const [permit] = nested(shed);
-    expect(nested(shed)).toHaveLength(1);
-    expect(text(permit, '.cp-permit-title')).toBe('Sidewalk Shed · Expires Mar 7, 2027');
-    const body = permit.querySelector<HTMLElement>('.cp-permit-nested-body')!;
-    expect(body.hidden).toBe(true);
-    expect(body.textContent).toContain('Tracking Number');
-    fireEvent.click(permit.querySelector('button')!);
-    expect(body.hidden).toBe(false);
+    expect(nested(shed)).toEqual([]);
+    expect(shed.textContent).toContain('Tracking Number');
+    // The title already says "Sidewalk shed".
+    expect(shed.textContent).not.toContain('Work Type');
     expect(expands()).toBe(1);
+  });
+
+  it('a single permit whose type the title doesn’t say gets a Work Type row', () => {
+    const p = parcelOf('4006680005');
+    const gc = p.activePermits.find((x) => x.workType === 'General Construction')!;
+    sheet({ ...p, activePermits: [gc], projects: p.projects!.slice(0, 1) });
+    expect(cards()[0].textContent).toContain('Work TypeGeneral Construction');
+    // Opened by default, not by the person.
+    expect(expands()).toBe(0);
   });
 
   it('the job description shows once: on the project, whole when open', () => {
@@ -152,7 +155,7 @@ describe('project card (story 29)', () => {
     sheet(parcelOf('1006740001'));
     expect(summaryOf(cards())).toEqual([
       ['Alteration', 'alteration', '4 active permits'],
-      ['Curb cut', 'alteration', '1 active permit'],
+      ['Curb cut', 'alteration', '1 active permit · Expires Dec 31, 2026'],
     ]);
     expect(text(cards()[0], '.cp-project-description')).toMatch(/^Removal of existing gas-fired rooftop units/);
     expect(text(cards()[0], '.cp-project-facts')).toBeNull();

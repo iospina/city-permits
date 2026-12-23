@@ -170,9 +170,14 @@ function alterationTitle(workTypes: string[]): string {
 
 /**
  * The project a filing describes, or null for a job type that builds nothing.
- * workTypes: those of the job's active permits.
+ * workTypes: those of the job's active permits. allSignedOff: nothing is
+ * active and every permit is signed off (story 30).
  */
-export function projectFromFiling(f: JobFiling, workTypes: string[] = []): Project | null {
+export function projectFromFiling(
+  f: JobFiling,
+  workTypes: string[] = [],
+  { allSignedOff = false }: { allSignedOff?: boolean } = {},
+): Project | null {
   const kind = KIND[squash(f.job_type ?? '')];
   if (!kind) return null;
 
@@ -221,14 +226,14 @@ export function projectFromFiling(f: JobFiling, workTypes: string[] = []): Proje
     siteOnly: workTypes.length > 0 && workTypes.every((t) => t in SITE_NOUN),
     facts,
     description,
-    stage: stageOf(f),
+    stage: stageOf(f, allSignedOff),
     sentence,
     filedDate: isDay(f.filing_date) ? f.filing_date.slice(0, 10) : '',
   };
 }
 
 /** "Filed Aug 2025", "Approved Jul 2026", "First permit Jul 2026", in date order. */
-function stageOf(f: JobFiling): string[] {
+function stageOf(f: JobFiling, allSignedOff: boolean): string[] {
   const dated = (
     [
       ['Filed', f.filing_date],
@@ -241,7 +246,9 @@ function stageOf(f: JobFiling): string[] {
     .map(([label, d]) => `${label} ${monthYear(d)}`);
 
   const status = squash(f.filing_status ?? '');
-  const text = STATUS_TEXT[status] ?? null;
+  // DOB's letter covers one filing, so it's only "part of the work" while
+  // some permit isn't signed off.
+  const text = status === 'LOC Issued' && allSignedOff ? 'Signed off' : (STATUS_TEXT[status] ?? null);
   if (!text) return dated;
   const signed = (status === 'LOC Issued' || status === 'CO Issued') && isDay(f.signoff_date);
   return [...dated, signed ? `${text} ${monthYear(f.signoff_date!)}` : text];
@@ -324,7 +331,11 @@ export function groupPastPermits(
   // Map order: by each job's most recent permit, since past was sorted.
   for (const [job, permits] of byJob) {
     const filing = filed.get(job);
-    const project = filing ? projectFromFiling(filing, permits.map((p) => p.workType)) : null;
+    const project = filing
+      ? projectFromFiling(filing, permits.map((p) => p.workType), {
+          allSignedOff: permits.every((p) => p.permitStatus === 'Signed-off'),
+        })
+      : null;
     if (project) finished.push({ project, permits });
     else other.push(...permits);
   }

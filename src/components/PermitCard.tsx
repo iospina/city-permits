@@ -252,15 +252,43 @@ export function ChevronButton({ open, label, onClick }: { open: boolean; label: 
 }
 
 /** "Expires Dec 25, 2026", or '' when DOB has no date. */
-function expiresText(permit: Permit): string {
+export function expiresText(permit: Permit): string {
   return permit.expiredDate ? `Expires ${formatDate(permit.expiredDate)}` : '';
+}
+
+/**
+ * Everything about a permit, with no card or title around it: the body of a
+ * project card with a single permit (story 29). showWorkType adds the work
+ * type as a row when the project's title doesn't already say it. The job
+ * description shows only when projectDescription doesn't already say it.
+ */
+export function PermitFields({
+  permit,
+  showWorkType = false,
+  projectDescription,
+}: {
+  permit: Permit;
+  showWorkType?: boolean;
+  projectDescription?: string;
+}) {
+  return (
+    <>
+      {showWorkType && (
+        <div className="cp-permit-field">
+          <span className="cp-permit-label">Work Type</span>
+          <span className="cp-permit-value">{titleOf(permit)}</span>
+        </div>
+      )}
+      <SummaryFields permit={permit} projectDescription={projectDescription} />
+      <DetailFields permit={permit} />
+    </>
+  );
 }
 
 /**
  * A permit inside a project card (story 29). Closed: work type and
  * expiration; a past one (story 30) is quieter and says its dates, like
  * "Structural · Sep 2023 to Dec 2023". Open: everything the permit card shows.
- * Its job description shows only when the project's doesn't already say it.
  * detailsInHtml: keep the closed details in the markup, hidden, so the server
  * HTML has them.
  */
@@ -304,8 +332,7 @@ export function NestedPermitCard({
       </div>
       {(open || detailsInHtml) && (
         <div className="cp-permit-nested-body" hidden={!open}>
-          <SummaryFields permit={permit} projectDescription={projectDescription} />
-          <DetailFields permit={permit} />
+          <PermitFields permit={permit} projectDescription={projectDescription} />
         </div>
       )}
     </div>

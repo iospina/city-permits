@@ -11,16 +11,13 @@
 // Story 30: past permits go after the active ones, in one closed line. In
 // Permit History the same card holds a finished project, with only past ones.
 // Closed content stays in the markup, hidden, so the server HTML has it.
-//
-// Every card reads the same way: the icon, title and description are the
-// project's, and permits are always rows inside it, even a single one.
 // ---------------------------------------------------------------------------
 
 import { Fragment, useState, type ReactNode } from 'react';
 import type { Permit, Project } from '../types';
-import type { PermitGroup } from '../services/projects';
+import { pastDates, type PermitGroup } from '../services/projects';
 import { track, AnalyticsEvents } from '../services/analytics';
-import { ChevronButton, NestedPermitCard } from './PermitCard';
+import { ChevronButton, NestedPermitCard, PermitFields, expiresText } from './PermitCard';
 
 /** Ignacio's icons, on Material's 24px grid (story 29). */
 function WreckingBall() {
@@ -174,10 +171,22 @@ export default function ProjectCard({
   const [open, setOpen] = useState(defaultOpen);
   const finished = permits.length === 0;
   const title = project?.title ?? (hasProjects || finished ? 'Other permits' : 'Active permits');
+  // One permit: its details go straight in the card. Not under "Other
+  // permits", where nothing else would say what the permit is for.
+  const single = project && permits.length === 1 ? permits[0] : null;
+  const singlePast = project && finished && past.length === 1 ? past[0] : null;
+  const counts = [finished ? pastCount(past.length) : permitCount(permits.length)];
+  if (single && expiresText(single.permit)) counts.push(expiresText(single.permit));
+  if (singlePast) counts.push(...pastDates(singlePast));
+  const needsWorkType = (p: Permit) => title.toLowerCase() !== p.workType.toLowerCase();
 
   const toggle = () => {
     setOpen(!open);
-    if (!open && finished) trackPast(bbl, project, past.length);
+    if (open) return;
+    if (finished) trackPast(bbl, project, past.length);
+    const details = single?.permit ?? singlePast;
+    if (details) track(AnalyticsEvents.PERMIT_DETAILS_EXPANDED, { trackingNumber: details.trackingNumber });
+    if (single) onPermitExpand?.(single.index);
   };
 
   return (
@@ -195,7 +204,7 @@ export default function ProjectCard({
             </p>
           )}
           {project?.description && (
-            // Two lines closed, whole when open.
+            // Two lines closed, whole when open: its permits don't repeat it.
             <p className={`cp-project-description${open ? '' : ' cp-project-description--cut'}`}>{project.description}</p>
           )}
           {project && project.stage.length > 0 && (
@@ -204,7 +213,7 @@ export default function ProjectCard({
             </p>
           )}
           <p className="cp-project-count">
-            {finished ? pastCount(past.length) : permitCount(permits.length)}
+            <Items items={counts} />
           </p>
         </div>
         <button
@@ -212,7 +221,7 @@ export default function ProjectCard({
           className="cp-permit-chevron"
           onClick={toggle}
           aria-expanded={open}
-          aria-label={`${open ? 'Hide' : 'Show'} permits for ${title}`}
+          aria-label={`${open ? 'Hide' : 'Show'} ${single || singlePast ? 'permit details' : 'permits'} for ${title}`}
         >
           <span
             className="material-symbols-outlined"
@@ -225,19 +234,26 @@ export default function ProjectCard({
       </div>
 
       <div className="cp-project-body" hidden={!open}>
-        {permits.map(({ permit, index }) => (
-          <Fragment key={`${permit.trackingNumber}-${index}`}>
-            <NestedPermitCard
-              permit={permit}
-              projectDescription={project?.description}
-              onExpand={() => onPermitExpand?.(index)}
-              // The only permit's details stay in the server HTML.
-              detailsInHtml={permits.length === 1}
-            />
-            {afterPermit?.(index)}
-          </Fragment>
-        ))}
-        {finished ? (
+        {single ? (
+          <>
+            <div className="cp-project-single">
+              <PermitFields permit={single.permit} showWorkType={needsWorkType(single.permit)} projectDescription={project?.description} />
+            </div>
+            {afterPermit?.(single.index)}
+          </>
+        ) : (
+          permits.map(({ permit, index }) => (
+            <Fragment key={`${permit.trackingNumber}-${index}`}>
+              <NestedPermitCard permit={permit} projectDescription={project?.description} onExpand={() => onPermitExpand?.(index)} />
+              {afterPermit?.(index)}
+            </Fragment>
+          ))
+        )}
+        {singlePast ? (
+          <div className="cp-project-single">
+            <PermitFields permit={singlePast} showWorkType={needsWorkType(singlePast)} projectDescription={project?.description} />
+          </div>
+        ) : finished ? (
           <PastList permits={past} project={project} detailsInHtml={detailsInHtml} />
         ) : (
           project && past.length > 0 && <PastPermits bbl={bbl} project={project} permits={past} />

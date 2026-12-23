@@ -1355,6 +1355,11 @@ ul {
 }
 
 /* A single permit's details, straight in the project card. */
+.cp-project-single {
+  padding-top: 8px;
+  border-top: 1px solid var(--cp-divider);
+}
+
 .cp-section-totals {
   display: block;
   margin-top: 2px;
@@ -1412,6 +1417,11 @@ ul {
   justify-content: space-between;
   gap: 8px;
   padding: 4px 12px;
+}
+
+/* After a single permit's details, the line keeps their margins. */
+.cp-project-single + .cp-past > .cp-past-header {
+  padding-inline: 0;
 }
 
 .cp-past-title {
