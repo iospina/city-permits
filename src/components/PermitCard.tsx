@@ -197,10 +197,11 @@ function DetailFields({ permit }: { permit: Permit }) {
       <span className="cp-permit-label">Approved</span>
       <span className="cp-permit-value">{formatDate(permit.approvedDate)}</span>
     </div>
-    {/* From one word to a long list of floors: always on its own line. */}
-    <div className="cp-permit-field cp-permit-field--column">
+    {/* From one word to a long list of floors: below its label only when it
+        doesn't fit beside it. */}
+    <div className="cp-permit-field cp-permit-field--wrap">
       <span className="cp-permit-label">Work Location</span>
-      <span className="cp-permit-description-text">{permit.workLocation || '—'}</span>
+      <span className="cp-permit-value">{permit.workLocation || '—'}</span>
     </div>
     <div className="cp-permit-field">
       <span className="cp-permit-label">Estimated Job Cost</span>

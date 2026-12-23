@@ -46,15 +46,13 @@
   --cp-tile-saved: #ffe5cc;
   --cp-tile-saved-hover: #ffd8b3;
   --cp-saved-text: #b02f00; /* 5.3:1 on --cp-tile-saved */
-  /* Saved place markers on the map (story 27): Apple system orange, like the
-     clusters. */
+  /* Saved place markers on the map (story 27) and the Saved button's count:
+     Apple system orange, like the clusters. */
   --cp-marker-saved: #ff9500;
   --cp-on-marker-saved: #ffffff;
   /* The open one takes the sheet's Saved pill colors, made opaque (dark
      mode's tile is translucent over the sheet). */
   --cp-marker-selected: #ffe5cc;
-  --cp-saved-ui: #c93400;
-  --cp-on-saved: #ffffff;
   /* Story 25 summary card: Building Reports' gradient, blue to warm. */
   --cp-summary-from: #CFD9E6;
   --cp-summary-to: #FBF6EE;
@@ -123,8 +121,6 @@
     --cp-marker-selected: #513d1e;
     --cp-marker-saved: #ff9f0a;
     --cp-on-marker-saved: #000000;
-    --cp-saved-ui: #ff9f0a;
-    --cp-on-saved: #202124;
     --cp-summary-from: #2B3442;
     --cp-summary-to: #3A342C;
     /* Apple's dark variants. Its dark teal is light: black icon on it. */
@@ -512,8 +508,8 @@ ul {
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--cp-saved-ui);
-  color: var(--cp-on-saved);
+  background: var(--cp-marker-saved);
+  color: var(--cp-on-marker-saved);
   font: 600 11px/18px 'Roboto', system-ui, sans-serif;
   text-align: center;
   box-shadow: 0 0 0 2px var(--cp-surface);
@@ -809,10 +805,6 @@ ul {
 
 .cp-icon-btn:focus-visible {
   box-shadow: 0 0 0 2px var(--cp-focus);
-}
-
-.cp-icon-btn--active {
-  color: var(--cp-saved-ui);
 }
 
 .cp-sheet-address {
@@ -1580,7 +1572,19 @@ ul {
   text-align: right;
 }
 
-/* Column layout for job description and work location */
+/* The value stays at the right while it fits beside its label in one line; if
+   not, it takes the next line whole, from the left, like the job description. */
+.cp-permit-field--wrap {
+  flex-wrap: wrap;
+}
+
+.cp-permit-field--wrap .cp-permit-value {
+  text-align: left;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+/* Column layout for job description */
 .cp-permit-field--column {
   flex-direction: column;
   align-items: flex-start;
