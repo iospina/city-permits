@@ -6,7 +6,7 @@
 // the markup, hidden, so the server HTML has it.
 // ---------------------------------------------------------------------------
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { PastGroup } from '../services/projects';
 import ProjectCard from './ProjectCard';
 import { track, AnalyticsEvents } from '../services/analytics';
@@ -17,9 +17,18 @@ interface PermitHistorySectionProps {
   /** The parcel has nothing active: history is the whole story (story 17), so
    *  it's open on first render and its details are in the server HTML. */
   pastOnly?: boolean;
+  /** See ProjectCard. */
+  onProjectExpand?: (jobNumber: string) => void;
+  afterProject?: (jobNumber: string) => ReactNode;
 }
 
-export default function PermitHistorySection({ groups, parcelId, pastOnly = false }: PermitHistorySectionProps) {
+export default function PermitHistorySection({
+  groups,
+  parcelId,
+  pastOnly = false,
+  onProjectExpand,
+  afterProject,
+}: PermitHistorySectionProps) {
   const [expanded, setExpanded] = useState(pastOnly);
   const hasProjects = groups.some((g) => g.project);
 
@@ -54,6 +63,8 @@ export default function PermitHistorySection({ groups, parcelId, pastOnly = fals
             hasProjects={hasProjects}
             defaultOpen={false}
             detailsInHtml={pastOnly}
+            onProjectExpand={onProjectExpand}
+            afterProject={afterProject}
           />
         ))}
       </div>

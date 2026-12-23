@@ -1354,12 +1354,6 @@ ul {
   margin-top: 12px;
 }
 
-/* A single permit's details, straight in the project card. */
-.cp-project-single {
-  padding-top: 8px;
-  border-top: 1px solid var(--cp-divider);
-}
-
 .cp-section-totals {
   display: block;
   margin-top: 2px;
@@ -1419,11 +1413,6 @@ ul {
   padding: 4px 12px;
 }
 
-/* After a single permit's details, the line keeps their margins. */
-.cp-project-single + .cp-past > .cp-past-header {
-  padding-inline: 0;
-}
-
 .cp-past-title {
   font-size: 13px;
   line-height: 24px;
@@ -1443,6 +1432,17 @@ ul {
    a line: when the date wraps, no dot is left on either line. */
 .cp-permit-title--closed {
   overflow: hidden;
+}
+
+/* Read by screen readers, not shown. */
+.cp-permit-title-line .cp-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .cp-permit-title-line {

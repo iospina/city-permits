@@ -18,7 +18,7 @@ import ParcelDetailSheet from '../src/components/ParcelDetailSheet';
 import { attachFilings, collapseFilings } from '../lib/jobFilings';
 import { groupRowsIntoParcels } from '../src/services/parcelGrouping';
 import { summarizeParcel, summaryParts } from '../src/services/parcelSummary';
-import { STATUS_TEXT, describeWithProject, projectFromFiling, sortProjects } from '../src/services/projects';
+import { STATUS_TEXT, describeWithProject, projectFromFiling, sameDescription, sortProjects } from '../src/services/projects';
 import { track, AnalyticsEvents } from '../src/services/analytics';
 import type { JobFiling, Parcel } from '../src/types';
 
@@ -109,23 +109,75 @@ describe('project card (story 29)', () => {
     expect(expands()).toBe(1);
   });
 
-  it('a project with a single permit opens straight to its details', () => {
+  it('a single permit is a card inside the project, open along with it', () => {
+    sheet(parcelOf('3054840001'));
+    const shed = cards()[1];
+    expect(text(shed, '.cp-project-count')).toBe('1 active permit · Expires Mar 7, 2027');
+    fireEvent.click(toggle(shed));
+    const [permit] = nested(shed);
+    expect(nested(shed)).toHaveLength(1);
+    // The project's title already says "Sidewalk shed".
+    expect(text(permit, '.cp-permit-title')).toBe('Active permit');
+    expect(text(permit, '.cp-permit-label')).toBe('Work Status');
+    expect(permit.textContent).toContain('Tracking Number');
+    expect(shed.textContent).not.toContain('Work Type');
+    // Nobody opened the permit.
+    expect(expands()).toBe(0);
+  });
+
+  it('closing a single permit shows its expiration; it opens again with the project', () => {
     sheet(parcelOf('3054840001'));
     const shed = cards()[1];
     fireEvent.click(toggle(shed));
-    expect(nested(shed)).toEqual([]);
-    expect(shed.textContent).toContain('Tracking Number');
-    // The title already says "Sidewalk shed".
-    expect(shed.textContent).not.toContain('Work Type');
+    fireEvent.click(nested(shed)[0].querySelector('button')!);
+    expect(text(nested(shed)[0], '.cp-permit-title')).toBe('Active permit · Expires Mar 7, 2027');
+    expect(nested(shed)[0].textContent).not.toContain('Tracking Number');
+    fireEvent.click(toggle(shed));
+    fireEvent.click(toggle(shed));
+    expect(nested(shed)[0].textContent).toContain('Tracking Number');
+    expect(expands()).toBe(0);
+    // Opened by hand, it counts.
+    fireEvent.click(nested(shed)[0].querySelector('button')!);
+    fireEvent.click(nested(shed)[0].querySelector('button')!);
     expect(expands()).toBe(1);
   });
 
-  it('a single permit whose type the title doesn’t say gets a Work Type row', () => {
+  it('tapping a project open fires project_card_expanded; starting open doesn’t', () => {
+    sheet(parcelOf('3054840001'));
+    const opened = () =>
+      vi.mocked(track).mock.calls.filter(([n]) => n === AnalyticsEvents.PROJECT_CARD_EXPANDED).map(([, p]) => p);
+    expect(opened()).toEqual([]);
+    fireEvent.click(toggle(cards()[1]));
+    fireEvent.click(toggle(cards()[1]));
+    expect(opened()).toEqual([
+      { bbl: '3054840001', job_type: 'Alteration', active_count: 1, permit_auto_opened: true },
+    ]);
+    // "Other permits" isn't a project.
+    fireEvent.click(toggle(cards()[3]));
+    expect(opened()).toHaveLength(1);
+  });
+
+  it('the research invite also shows when a project is opened, once per visit', () => {
+    sessionStorage.clear();
+    localStorage.clear();
+    sheet(parcelOf('3054840001'));
+    const invites = () => document.querySelectorAll('.cp-research-invite').length;
+    expect(invites()).toBe(0);
+    fireEvent.click(toggle(cards()[1]));
+    expect(cards()[1].querySelector('.cp-research-invite')).not.toBeNull();
+    fireEvent.click(toggle(cards()[2]));
+    expect(invites()).toBe(1);
+    expect(
+      vi.mocked(track).mock.calls.filter(([n]) => n === AnalyticsEvents.RESEARCH_INVITE_SHOWN),
+    ).toHaveLength(1);
+  });
+
+  it('a single permit whose type the title doesn’t say keeps its work type', () => {
     const p = parcelOf('4006680005');
     const gc = p.activePermits.find((x) => x.workType === 'General Construction')!;
     sheet({ ...p, activePermits: [gc], projects: p.projects!.slice(0, 1) });
-    expect(cards()[0].textContent).toContain('Work TypeGeneral Construction');
-    // Opened by default, not by the person.
+    expect(text(nested(cards()[0])[0], '.cp-permit-title')).toBe('General Construction');
+    expect(cards()[0].textContent).not.toContain('Work Type');
     expect(expands()).toBe(0);
   });
 
@@ -149,6 +201,47 @@ describe('project card (story 29)', () => {
       activePermits: p.activePermits.map((x) => (x.jobFilingNumber.startsWith(job) ? { ...x, jobDescription: own } : x)),
     });
     expect(cards()[1].textContent).toContain(`Job Description${own}`);
+  });
+
+  it('1006740001: with several permits, only the ones that say something else show a description', () => {
+    sheet(parcelOf('1006740001'));
+    const [alteration] = cards();
+    for (const n of nested(alteration)) fireEvent.click(n.querySelector('button')!);
+    expect(nested(alteration).map((n) => [text(n, '.cp-permit-title'), n.textContent!.includes('Job Description')]).sort()).toEqual([
+      ['General Construction', true],
+      ['Mechanical Systems', false],
+      ['Plumbing', true],
+      ['Structural', true],
+    ]);
+  });
+
+  it('descriptions that count as the same', () => {
+    expect(sameDescription('INSTALL  shed as per plans.', 'Install shed as per plans')).toBe(true);
+    expect(sameDescription('Install shed', 'Install shed as per plans.')).toBe(true);
+    expect(sameDescription('Install a shed, as per plans', 'Install a shed as per plans')).toBe(true);
+    expect(sameDescription(`New 8\'-0" construction fence`, `New 8'-0 construction fence`)).toBe(true);
+    expect(sameDescription('Install shed', 'Remove shed')).toBe(false);
+    expect(sameDescription('', 'Install shed')).toBe(false);
+  });
+
+  it('when one is the beginning of the other, the project shows the longer', () => {
+    const p = parcelOf('3054840001');
+    const longer = `${p.projects![1].description.replace(/[.…]+$/, '')} and one more thing.`;
+    const job = p.projects![1].jobNumber;
+    sheet({
+      ...p,
+      activePermits: p.activePermits.map((x) => (x.jobFilingNumber.startsWith(job) ? { ...x, jobDescription: longer } : x)),
+    });
+    expect(text(cards()[1], '.cp-project-description')).toBe(longer);
+    expect(cards()[1].textContent).not.toContain('Job Description');
+  });
+
+  it('a new building shows no description, so its permits keep theirs', () => {
+    sheet(parcelOf('3054840001'));
+    const [permit] = nested(cards()[0]);
+    fireEvent.click(permit.querySelector('button')!);
+    expect(cards()[0].querySelector('.cp-project-description')).toBeNull();
+    expect(permit.textContent).toContain('Job Description');
   });
 
   it('two alterations: work types as title only when all permits share one', () => {

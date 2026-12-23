@@ -139,6 +139,12 @@ export const AnalyticsEvents = {
    * { bbl, job_type (DOB's, of the first card), project_count }
    */
   PROJECT_CARD_SHOWN: 'project_card_shown',
+  /**
+   * Someone tapped a project open, in either section; not the first card,
+   * which starts open. { bbl, job_type (DOB's), active_count,
+   * permit_auto_opened: its only active permit opened along with it }
+   */
+  PROJECT_CARD_EXPANDED: 'project_card_expanded',
   SAVED_LIST_ITEM_OPENED: 'saved_list_item_opened',
   WATCH_PROMPT_SHOWN: 'watch_prompt_shown',
   WATCH_PROMPT_YES: 'watch_prompt_yes',
