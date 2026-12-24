@@ -224,9 +224,9 @@ export default async function handler(req: Request) {
       : borough
     : borough;
   const noun = permitCount === 1 ? 'permit' : 'permits';
-  const permitText =
-    permitCount > 0 ? `${permitCount} active ${noun}` : // When it takes two lines, break after the comma, not inside the date.
-        pastText.replace(/, .*$/, (m) => `, ${m.slice(2).replace(/ /g, '\u00a0')}`);
+  // When it takes two lines, break before the sign-off, not inside its date.
+  const pastLine = pastText.replace(/(signed off|expired) \w{3} \d{4}$/, (m) => m.replace(/ /g, '\u00a0'));
+  const permitText = permitCount > 0 ? `${permitCount} active ${noun}` : pastLine;
 
   // Headline sizing: scales down when the venue name is present (longer
   // text) so it fits comfortably in the left-half text column.
