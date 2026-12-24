@@ -61,7 +61,6 @@ export default function PermitHistorySection({
             group={{ project, permits: [] }}
             past={permits}
             hasProjects={hasProjects}
-            defaultOpen={false}
             detailsInHtml={pastOnly}
             onProjectExpand={onProjectExpand}
             afterProject={afterProject}

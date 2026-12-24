@@ -51,15 +51,15 @@ describe('4005680043: every past permit belongs to an active project', () => {
     sheet(parcelOf('4005680043'));
     const built = cards("What's Being Built Here");
     expect(built.map((c) => [text(c, '.cp-project-title'), text(c, '.cp-past-title')])).toEqual([
-      ['New building', '7 past permits'],
-      ['Sidewalk shed', '2 past permits'],
-      ['Construction fence', '4 past permits'],
+      ['New Building', '7 Past Permits'],
+      ['Sidewalk Shed', '2 Past Permits'],
+      ['Construction Fence', '4 Past Permits'],
     ]);
     for (const c of built) {
       expect(c.querySelector<HTMLElement>('.cp-past-list')!.hidden).toBe(true);
-      expect(c.querySelector('.cp-project-body')!.lastElementChild!.className).toBe('cp-past');
+      expect(c.lastElementChild!.className).toBe('cp-past');
     }
-    expect(text(built[0], '.cp-project-count')).toBe('3 active permits');
+    expect(text(built[0], '.cp-project-count')).toBe('3 Active Permits');
   });
 
   it('no Permit History, and the totals count only active permits', () => {
@@ -71,7 +71,7 @@ describe('4005680043: every past permit belongs to an active project', () => {
   it('opening the line lists them newest first and fires past_permits_expanded once', () => {
     sheet(parcelOf('4005680043'));
     const [building] = cards("What's Being Built Here");
-    fireEvent.click(building.querySelector('.cp-past-header button')!);
+    fireEvent.click(building.querySelector('.cp-past .cp-permits-header button')!);
     expect(building.querySelector<HTMLElement>('.cp-past-list')!.hidden).toBe(false);
     expect(pastRows(building).map((r) => text(r, '.cp-permit-title'))).toEqual([
       'Structural Sep 2023 to Dec 2023',
@@ -87,26 +87,26 @@ describe('4005680043: every past permit belongs to an active project', () => {
     ]);
   });
 
-  it('a past permit opens to everything, with the Expired tag', () => {
+  it('a past permit opens to everything, with its date labelled Expired', () => {
     sheet(parcelOf('4005680043'));
     const row = pastRows(cards("What's Being Built Here")[0])[0];
     fireEvent.click(row.querySelector('button')!);
-    for (const label of ['Work Status', 'Issued', 'Expires', 'Filing Reason', 'Work Permit', 'Tracking Number']) {
+    for (const label of ['Work Status', 'Issued', 'Expired', 'Filing Reason', 'Work Permit', 'Tracking Number']) {
       expect(row.textContent).toContain(label);
     }
-    expect(text(row, '.cp-permit-expired-tag')).toContain('Expired');
+    expect(row.querySelector('.cp-permit-value--expired')).not.toBeNull();
   });
 
   it('a project with one active permit: its card, then the closed line', () => {
     sheet(parcelOf('4005680043'));
-    const fence = cards("What's Being Built Here").find((c) => text(c, '.cp-project-title') === 'Construction fence')!;
-    const body = [...fence.querySelector('.cp-project-body')!.children].map((e) => e.className);
-    expect(body).toEqual(['cp-permit-card cp-permit-card--nested', 'cp-past']);
+    const fence = cards("What's Being Built Here").find((c) => text(c, '.cp-project-title') === 'Construction Fence')!;
+    const body = [...fence.children].slice(-2).map((e) => e.className);
+    expect(body).toEqual(['cp-project-body', 'cp-past']);
   });
 
   it('past permits of the type the title says show only their dates, and tell screen readers the type', () => {
     sheet(parcelOf('4005680043'));
-    const shed = cards("What's Being Built Here").find((c) => text(c, '.cp-project-title') === 'Sidewalk shed')!;
+    const shed = cards("What's Being Built Here").find((c) => text(c, '.cp-project-title') === 'Sidewalk Shed')!;
     const seen = (r: Element) => {
       const title = r.querySelector('.cp-permit-title')!.cloneNode(true) as Element;
       title.querySelector('.cp-sr-only')?.remove();
@@ -118,7 +118,7 @@ describe('4005680043: every past permit belongs to an active project', () => {
 
   it('past permits are in the server HTML', () => {
     const html = renderParcelApp(parcelOf('4005680043'));
-    expect(html).toContain('7 past permits');
+    expect(html).toContain('7 Past Permits');
     expect(html).toContain('Sep 2023 to Dec 2023');
   });
 });
@@ -129,20 +129,19 @@ describe('Permit History keeps finished projects', () => {
     sheet(p);
     const finished = cards('Permit History');
     expect(finished).toHaveLength(1);
-    expect(text(finished[0], '.cp-project-count')).toBe('6 past permits');
+    expect(text(finished[0], '.cp-project-count')).toBe('6 Past Permits');
     expect(finished[0].querySelector<HTMLElement>('.cp-project-body')!.hidden).toBe(true);
     const inside = pastRows(cards("What's Being Built Here")[0]).length;
     expect(inside + 6).toBe(p.permitHistory.length);
 
     fireEvent.click(section('Permit History')!.querySelector('.cp-section-header')!);
     expect(events(AnalyticsEvents.PERMIT_HISTORY_EXPANDED)).toEqual([{ parcelId: '1016330013' }]);
-    fireEvent.click(finished[0].querySelector('.cp-project-header button')!);
+    fireEvent.click(finished[0].querySelector('.cp-permits-header button')!);
     expect(events(AnalyticsEvents.PAST_PERMITS_EXPANDED)).toEqual([
       { bbl: '1016330013', job_type: 'Alteration', past_count: 6 },
     ]);
-    expect(events(AnalyticsEvents.PROJECT_CARD_EXPANDED)).toEqual([
-      { bbl: '1016330013', job_type: 'Alteration', active_count: 0, permit_auto_opened: false },
-    ]);
+    expect(events(AnalyticsEvents.ACTIVE_PERMITS_EXPANDED)).toEqual([]);
+    expect(events(AnalyticsEvents.PERMIT_DETAILS_EXPANDED)).toEqual([]);
   });
 
   it('1011110001: no permit lost or repeated, finished projects by most recent permit', () => {
@@ -161,13 +160,13 @@ describe('Permit History keeps finished projects', () => {
     expect(cards('Permit History').length).toBe([...newest.keys()].filter((j) => !active.has(j)).length);
   });
 
-  it('5012200015: past permits with no public filing go last, under Other permits', () => {
+  it('5012200015: past permits with no public filing go last, under Other Permits', () => {
     sheet(parcelOf('5012200015'));
     const last = cards('Permit History').at(-1)!;
-    expect(text(last, '.cp-project-title')).toBe('Other permits');
+    expect(text(last, '.cp-project-title')).toBe('Other Permits');
     expect(text(last, '.cp-project-description')).toBe("Their project filing isn't in DOB's public data.");
     expect(last.querySelector('.cp-project-icon')).toBeNull();
-    fireEvent.click(last.querySelector('.cp-project-header button')!);
+    fireEvent.click(last.querySelector('.cp-permits-header button')!);
     expect(events(AnalyticsEvents.PAST_PERMITS_EXPANDED)).toEqual([
       { bbl: '5012200015', job_type: null, past_count: pastRows(last).length },
     ]);
@@ -181,9 +180,16 @@ describe('3029770001: only past permits', () => {
     expect(section('Permit History')!.querySelector<HTMLElement>('.cp-section-body')!.hidden).toBe(false);
     const [card] = cards('Permit History');
     expect(text(card, '.cp-project-title')).toMatch(/^Demolition/);
-    expect(text(card, '.cp-project-count')).toMatch(/^1 past permit · /);
+    expect(text(card, '.cp-project-count')).toMatch(/^1 Past Permit · /);
     expect(card.querySelector<HTMLElement>('.cp-project-body')!.hidden).toBe(true);
-    expect(text(pastRows(card)[0], '.cp-permit-title')).toBe('Full Demolition Feb 2026 · Signed off');
+    // The only one: one tap from its heading to its details.
+    expect(text(pastRows(card)[0], '.cp-permit-title')).toBe('Full Demolition');
+    expect(pastRows(card)[0].querySelector('.cp-permit-chevron')).toBeNull();
+    fireEvent.click(card.querySelector('.cp-permits-header button')!);
+    expect(events(AnalyticsEvents.PAST_PERMITS_EXPANDED)).toHaveLength(1);
+    expect(events(AnalyticsEvents.PERMIT_DETAILS_EXPANDED)).toEqual([
+      expect.objectContaining({ bbl: '3029770001', permit_state: 'past', opened_from: 'heading' }),
+    ]);
     expect(text(document, '.cp-section-totals')).toBeNull();
     expect(events(AnalyticsEvents.PROJECT_CARD_SHOWN)).toEqual([]);
   });

@@ -1328,14 +1328,6 @@ ul {
   color: var(--cp-text);
 }
 
-.cp-project-description--cut {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-}
-
 .cp-project-item {
   white-space: nowrap;
 }
@@ -1347,22 +1339,30 @@ ul {
   color: var(--cp-text-2);
 }
 
-.cp-project-count strong,
-.cp-past-title {
+.cp-project-count strong {
   font-weight: 500;
   color: var(--cp-text);
 }
 
-/* Starts at the permit cards' edge and the icon's, like .cp-past-header. */
 .cp-project-count {
-  margin: 12px 0 0;
+  margin: 0;
   font-size: 13px;
   line-height: 1.4;
   color: var(--cp-text-2);
 }
 
-.cp-project-body {
-  margin-top: 8px;
+/* Two headings with nothing open between them sit closer together. */
+.cp-project-header + .cp-permits-header {
+  margin-top: 2px;
+}
+
+.cp-project-body[hidden] + .cp-past {
+  margin-top: -6px;
+}
+
+.cp-project-card:has(> :last-child .cp-past-list[hidden]),
+.cp-project-card:has(> .cp-project-body[hidden]:last-child) {
+  padding-bottom: 6px;
 }
 
 .cp-section-totals {
@@ -1404,37 +1404,24 @@ ul {
   margin-bottom: 0;
 }
 
-/* A past permit is quieter than an active one (story 30): an outline with no
-   fill, and its work type in the secondary color. */
-.cp-permit-card--past {
-  background: none;
-  box-shadow: inset 0 0 0 1px var(--cp-divider-strong);
-}
-
+/* A past permit's work type is quieter than an active one's (story 30). */
 .cp-permit-card--past .cp-permit-category {
   font-weight: 400;
   color: var(--cp-text-2);
 }
 
-.cp-past-header {
+/* The active and past permits' headings: from the icon's and the permit
+   cards' left edge. */
+.cp-permits-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  /* The chevron stays under the permits' own. */
-  padding: 4px 12px 4px 0;
+  /* 44px tall to tap. The chevron stays over the permits' own. */
+  padding: 10px 12px 10px 0;
 }
 
-.cp-past-title {
-  font-size: 13px;
-  line-height: 24px;
-}
-
-.cp-past-list {
-  padding-top: 4px;
-}
-
-.cp-permit-nested-body {
+.cp-permit-header + .cp-permit-nested-body {
   margin-top: 8px;
 }
 
@@ -1474,11 +1461,6 @@ ul {
   margin-left: 0;
   line-height: 18px;
   white-space: nowrap;
-}
-
-/* Expired tag after the expiration date (yellow, clock icon). */
-.cp-permit-value .cp-permit-expired-tag {
-  margin-left: 8px;
 }
 
 /* Chevron: 44px target, pulled into the card's padding so the title row
@@ -1541,13 +1523,7 @@ ul {
   margin-left: 8px;
 }
 
-/* History tags (story 20): yellow = expired without sign-off, worth asking
-   about; green = signed off. Dark text on both. Red stays unused. */
-.cp-permit-badge--expired {
-  color: #202124;
-  background: #fdd663;
-}
-
+/* History tags (story 20): green = signed off. */
 .cp-permit-badge--signed-off {
   color: var(--cp-signed-text);
   background: var(--cp-signed-bg);
@@ -1583,6 +1559,12 @@ ul {
   font-size: 13px;
   color: var(--cp-text);
   text-align: right;
+}
+
+/* Ran out without DOB recording a sign-off. */
+.cp-permit-value--expired {
+  font-weight: 700;
+  color: var(--cp-danger);
 }
 
 /* The value stays at the right while it fits beside its label in one line; if
