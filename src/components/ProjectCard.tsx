@@ -126,14 +126,11 @@ function PastList({
   bbl,
   permits,
   project,
-  description,
   detailsInHtml,
 }: {
   bbl: string;
   permits: Permit[];
   project: Project | null;
-  /** The one on the project's card. */
-  description: string;
   detailsInHtml?: boolean;
 }) {
   return (
@@ -145,7 +142,6 @@ function PastList({
           bbl={bbl}
           only={permits.length === 1}
           projectTitle={project?.title}
-          projectDescription={description}
           signedOff={permitSignOff(p, project?.signedOff ?? '')}
           detailsInHtml={detailsInHtml}
         />
@@ -158,12 +154,10 @@ function PastList({
 function PastPermits({
   bbl,
   project,
-  description,
   permits,
 }: {
   bbl: string;
   project: Project;
-  description: string;
   permits: Permit[];
 }) {
   const [open, setOpen] = useState(false);
@@ -181,7 +175,7 @@ function PastPermits({
         <ChevronButton open={open} label={`${open ? 'Hide' : 'Show'} ${label} for ${headingCase(project.title)}`} onClick={toggle} />
       </div>
       <div className="cp-past-list" hidden={!open}>
-        <PastList bbl={bbl} permits={permits} project={project} description={description} />
+        <PastList bbl={bbl} permits={permits} project={project} />
       </div>
     </div>
   );
@@ -242,6 +236,8 @@ export default function ProjectCard({
           {!project && (
             <p className="cp-project-description">Their project filing isn't in DOB's public data.</p>
           )}
+          {/* What it is, how big it is, where it stands (story 32). */}
+          {description && <p className="cp-project-description">{description}</p>}
           {project && (project.facts.length > 0 || project.cost > 0) && (
             <p className="cp-project-facts">
               <Items
@@ -256,7 +252,6 @@ export default function ProjectCard({
               />
             </p>
           )}
-          {description && <p className="cp-project-description">{description}</p>}
           {project && project.stage.length > 0 && (
             <p className="cp-project-stage">
               <Items items={project.stage} />
@@ -281,7 +276,6 @@ export default function ProjectCard({
               permit={permit}
               bbl={bbl}
               projectTitle={project?.title}
-              projectDescription={description}
               only={only}
               onExpand={() => onPermitExpand?.(index)}
             />
@@ -290,12 +284,12 @@ export default function ProjectCard({
         ))}
         {!finished && project && afterProject?.(project.jobNumber)}
         {finished && (
-          <PastList bbl={bbl} permits={past} project={project} description={description} detailsInHtml={detailsInHtml} />
+          <PastList bbl={bbl} permits={past} project={project} detailsInHtml={detailsInHtml} />
         )}
         {finished && project && afterProject?.(project.jobNumber)}
       </div>
       {!finished && project && past.length > 0 && (
-        <PastPermits bbl={bbl} project={project} description={description} permits={past} />
+        <PastPermits bbl={bbl} project={project} permits={past} />
       )}
     </div>
   );

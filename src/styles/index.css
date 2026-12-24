@@ -1575,34 +1575,6 @@ ul {
   color: var(--cp-money);
 }
 
-/* The value stays at the right while it fits beside its label in one line; if
-   not, it takes the next line whole, from the left, like the job description. */
-.cp-permit-field--wrap {
-  flex-wrap: wrap;
-}
-
-.cp-permit-field--wrap .cp-permit-value {
-  text-align: left;
-  line-height: 1.5;
-  word-break: break-word;
-}
-
-/* Column layout for job description */
-.cp-permit-field--column {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 4px 0;
-}
-
-.cp-permit-description-text {
-  font-size: 13px;
-  color: var(--cp-text);
-  line-height: 1.5;
-  white-space: normal;
-  word-break: break-word;
-}
-
 .cp-permit-details {
   margin-top: 8px;
   padding-top: 8px;

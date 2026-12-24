@@ -8,7 +8,8 @@
 //   2. Create one Parcel per BBL
 //   3. Populate parcel-level fields using values from any permit row for
 //      that BBL (they are identical across rows).
-//   4. Attach Permit objects, splitting into activePermits / permitHistory
+//   4. Attach Permit objects, one per permit with its renewals (story 32),
+//      splitting into activePermits / permitHistory
 //   5. Derive latestPermitSummary from the active permit with the most
 //      recent issuedDate (falling back to approvedDate).
 // ---------------------------------------------------------------------------
@@ -16,7 +17,7 @@
 import type { JobFiling, RawPermitRow, Permit, Parcel, ParcelPoint, Project } from '../types/index.js';
 import { isPermitActive } from './permitStatus.js';
 import { findVenueAliasByBbl } from './venueAliases.js';
-import { jobNumberOf, projectFromFiling, sortProjects } from './projects.js';
+import { jobNumberOf, mergeRenewals, permitsState, projectFromFiling, sortProjects } from './projects.js';
 
 // ---- helpers ---------------------------------------------------------------
 
@@ -82,6 +83,7 @@ function toPermit(row: RawPermitRow): Permit {
     issuedDate: safeString(row.issued_date),
     expiredDate: safeString(row.expired_date),
     isActive: active,
+    contractor: safeString(row.applicant_business_name),
   };
 }
 
@@ -160,15 +162,18 @@ function deriveLatestPermitSummary(activePermits: Permit[]): string | null {
 
 /** Story 29: projects of the jobs with active permits, from the filings on the rows. */
 function projectsFrom(rows: RawPermitRow[], active: Permit[]): Project[] {
-  const workTypes = new Map<string, string[]>();
+  const permits = new Map<string, Permit[]>();
   for (const p of active) {
     const job = jobNumberOf(p.jobFilingNumber);
-    workTypes.set(job, [...(workTypes.get(job) ?? []), p.workType]);
+    permits.set(job, [...(permits.get(job) ?? []), p]);
   }
   const projects = rows
     .map((r) => r.job_filing)
-    .filter((f): f is NonNullable<typeof f> => Boolean(f && workTypes.has(f.job_number)))
-    .map((f) => projectFromFiling(f, workTypes.get(f.job_number)))
+    .filter((f): f is NonNullable<typeof f> => Boolean(f && permits.has(f.job_number)))
+    .map((f) => {
+      const own = permits.get(f.job_number)!;
+      return projectFromFiling(f, own.map((p) => p.workType), permitsState(own));
+    })
     .filter((p): p is Project => p !== null);
   return sortProjects(projects);
 }
@@ -208,7 +213,7 @@ export function groupRowsIntoParcels(rows: RawPermitRow[]): Parcel[] {
   for (const [bbl, groupRows] of groups) {
     const representative = pickParcelRow(groupRows);
 
-    const permits = groupRows.map(toPermit);
+    const permits = mergeRenewals(groupRows.map(toPermit));
     const active = permits.filter((p) => p.isActive);
     const history = permits.filter((p) => !p.isActive);
     const projects = projectsFrom(groupRows, active);

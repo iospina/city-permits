@@ -33,7 +33,7 @@
 
 import type { JobFiling, Parcel, Permit, Project } from '../types/index.js';
 import { isPermitActive } from './permitStatus.js';
-import { jobNumberOf, permitSignOff, signOffOf } from './projects.js';
+import { jobNumberOf, mergeRenewals, permitSignOff, signOffOf } from './projects.js';
 
 /** Work type -> the noun used in the stage phrase. */
 const STAGE_NOUN: Record<string, string> = {
@@ -156,9 +156,15 @@ export function describePastPermits(permits: Permit[], filings: JobFiling[] = []
 }
 
 export function summarizeParcel(parcel: Parcel, now: Date = new Date()): string | null {
-  const all: Permit[] = [...parcel.activePermits, ...parcel.permitHistory];
+  // The nightly sync passes raw rows: a renewal isn't another permit.
+  const all = mergeRenewals(
+    [...parcel.activePermits, ...parcel.permitHistory].map((p) => ({
+      ...p,
+      isActive: isPermitActive(p.permitStatus, p.expiredDate, now),
+    })),
+  );
   if (all.length === 0) return null;
-  const active = all.filter((p) => isPermitActive(p.permitStatus, p.expiredDate, now));
+  const active = all.filter((p) => p.isActive);
 
   if (active.length === 0) {
     const last = latestIssued(all);

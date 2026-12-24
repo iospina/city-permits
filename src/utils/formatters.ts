@@ -481,3 +481,25 @@ export function resolveWorkPermitSuffix(
 export function formatSuffixTooltip(r: WorkPermitSuffixResolution): string {
   return `The "-${r.suffix}" suffix indicates a ${r.label} permit.`;
 }
+
+// ---- Contractor names -------------------------------------------------------
+
+/** Kept as DOB writes them: legal forms, numerals and initials. */
+const COMPANY_CAPS = new Set(['LLC', 'LLP', 'LP', 'PC', 'PLLC', 'NY', 'NYC', 'NJ', 'USA', 'US', 'II', 'III', 'IV', 'HVAC']);
+const COMPANY_WORDS: Readonly<Record<string, string>> = { AND: 'and', OF: 'of', THE: 'the' };
+
+/**
+ * A contractor's company, ready to read: "GREEN ENERGY MKT LLC" -> "Green
+ * Energy MKT LLC". Short words with no vowels are initials or DOB's own
+ * abbreviations (PJP, PLBG). DOB cuts names at about 25 characters and ends
+ * some with an asterisk.
+ */
+export function formatCompany(raw: string | undefined): string {
+  const name = (raw ?? '').replace(/\*+$/, '').replace(/\s+/g, ' ').trim();
+  return name.replace(/[A-Za-z][A-Za-z']*/g, (word, i: number) => {
+    const upper = word.toUpperCase();
+    if (i > 0 && COMPANY_WORDS[upper]) return COMPANY_WORDS[upper];
+    if (COMPANY_CAPS.has(upper) || (upper.length <= 4 && !/[AEIOUY]/.test(upper))) return upper;
+    return upper.charAt(0) + word.slice(1).toLowerCase();
+  });
+}

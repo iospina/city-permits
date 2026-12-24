@@ -110,6 +110,8 @@ export default async function handler(req: Request) {
     const rows = (await sql`
       WITH bbl_permits AS (
         SELECT house_no, street_name, borough, latitude, longitude,
+          -- A renewal isn't another permit (story 32).
+          CONCAT(COALESCE(NULLIF(work_permit, ''), id::text), '|', work_type) AS permit,
           (permit_status = 'Permit Issued'
             AND (expired_date IS NULL OR expired_date = ''
                  OR LEFT(expired_date, 10) >= ${today})) AS active
@@ -135,7 +137,7 @@ export default async function handler(req: Request) {
         p.borough,
         p.latitude,
         p.longitude,
-        (SELECT COUNT(*)::int FROM bbl_permits WHERE active) AS total
+        (SELECT COUNT(DISTINCT permit)::int FROM bbl_permits WHERE active) AS total
       FROM bbl_permits p
       JOIN winner w
         ON p.house_no = w.house_no AND p.street_name = w.street_name

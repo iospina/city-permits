@@ -65,7 +65,7 @@ describe('project card (story 29)', () => {
     expect(text(card, '.cp-project-title')).toBe('New Building');
     expect(text(card, '.cp-project-facts')).toBe('27 stories · 285 ft · 560 apartments · 497,823 sq ft');
     // S9 is in plan examiner review; the project isn't.
-    expect(text(card, '.cp-project-stage')).toBe('Filed Aug 2025 · Approved Jul 2026');
+    expect(text(card, '.cp-project-stage')).toBe('Approved Jul 2026 · Permits active');
     expect(card.textContent).not.toMatch(/run through|review|\$|cost|owner/i);
   });
 
@@ -93,7 +93,7 @@ describe('project card (story 29)', () => {
   it('every project starts closed and keeps its header', () => {
     sheet(parcelOf('3054840001'));
     expect(cards().map((c) => !c.querySelector<HTMLElement>('.cp-project-body')!.hidden)).toEqual([false, false, false, false]);
-    expect(text(cards()[1], '.cp-project-stage')).toMatch(/^Filed /);
+    expect(text(cards()[1], '.cp-project-stage')).toMatch(/ · Permit active$/);
     fireEvent.click(toggle(cards()[3]));
     expect(nested(cards()[3]).map((n) => n.textContent)).toEqual([expect.stringMatching(/^PlumbingWork Status/)]);
   });
@@ -103,7 +103,7 @@ describe('project card (story 29)', () => {
     const permit = nested(cards()[0]).find((n) => n.textContent!.startsWith('Sprinklers'))!;
     expect(text(permit, '.cp-permit-title')).toBe('Sprinklers Expires Dec 25, 2026');
     fireEvent.click(permit.querySelector('button')!);
-    for (const label of ['Work Status', 'Issued', 'Expires', 'Filing Reason', 'Job Description', 'Work Permit', 'Tracking Number', 'Sequence Number']) {
+    for (const label of ['Work Status', 'Issued', 'Expires', 'Work Permit']) {
       expect(permit.textContent).toContain(label);
     }
     expect(expands()).toBe(1);
@@ -120,7 +120,7 @@ describe('project card (story 29)', () => {
     expect(permit.querySelector('.cp-permit-title')).toBeNull();
     expect(permit.querySelector('.cp-permit-chevron')).toBeNull();
     expect(text(permit, '.cp-permit-label')).toBe('Work Status');
-    expect(permit.textContent).toContain('Tracking Number');
+    expect(permit.textContent).toContain('Work Permit');
     fireEvent.click(toggle(shed));
     expect(shed.querySelector<HTMLElement>('.cp-project-body')!.hidden).toBe(true);
   });
@@ -196,26 +196,20 @@ describe('project card (story 29)', () => {
     expect(shed.textContent).not.toContain('Job Description');
   });
 
-  it('a permit with its own description keeps it', () => {
-    const p = parcelOf('3054840001');
-    const own = 'Repairs to the shed after a storm.';
-    const job = p.projects![1].jobNumber;
-    sheet({
-      ...p,
-      activePermits: p.activePermits.map((x) => (x.jobFilingNumber.startsWith(job) ? { ...x, jobDescription: own } : x)),
-    });
-    expect(cards()[1].textContent).toContain(`Job Description${own}`);
-  });
-
-  it('1006740001: with several permits, only the ones that say something else show a description', () => {
+  it('no permit repeats what belongs to the filing (story 32)', () => {
     sheet(parcelOf('1006740001'));
     const [alteration] = cards();
     for (const n of nested(alteration)) fireEvent.click(n.querySelector('button')!);
-    expect(nested(alteration).map((n) => [text(n, '.cp-permit-title'), n.textContent!.includes('Job Description')]).sort()).toEqual([
-      ['General Construction', true],
-      ['Mechanical Systems', false],
-      ['Plumbing', true],
-      ['Structural', true],
+    for (const n of nested(alteration)) {
+      expect(n.textContent).not.toMatch(/Job Description|Approved|Work Location|Cost|Filing|Sequence|Tracking/);
+    }
+  });
+
+  it('says what it is, how big it is, where it stands, in that order (story 32)', () => {
+    const p = parcelOf('3054840001');
+    sheet({ ...p, projects: p.projects!.map((x) => ({ ...x, cost: 25000 })) });
+    expect([...cards()[1].querySelector('.cp-project-text')!.children].map((e) => e.className)).toEqual([
+      'cp-project-title', 'cp-project-description', 'cp-project-facts', 'cp-project-stage',
     ]);
   });
 
@@ -238,14 +232,6 @@ describe('project card (story 29)', () => {
     });
     expect(text(cards()[1], '.cp-project-description')).toBe(longer);
     expect(cards()[1].textContent).not.toContain('Job Description');
-  });
-
-  it('a new building shows no description, so its permits keep theirs', () => {
-    sheet(parcelOf('3054840001'));
-    const [permit] = nested(cards()[0]);
-    fireEvent.click(permit.querySelector('button')!);
-    expect(cards()[0].querySelector('.cp-project-description')).toBeNull();
-    expect(permit.textContent).toContain('Job Description');
   });
 
   it('two alterations: work types as title only when all permits share one', () => {
@@ -287,6 +273,9 @@ describe('project card (story 29)', () => {
     const alt = { job_type: 'Alteration', existing_stories: '4', proposed_stories: '6', existing_units: '8', proposed_units: '8' };
     expect(projectFromFiling(filing(alt))!.facts).toEqual(['From 4 to 6 stories']);
     expect(projectFromFiling(filing({ ...alt, existing_units: '0' }))!.facts).toEqual(['From 4 to 6 stories']);
+    // From no homes to some only when it changes the certificate of occupancy.
+    const conversion = { ...alt, job_type: 'Alteration CO', proposed_stories: '4', existing_units: '0', proposed_units: '337' };
+    expect(projectFromFiling(filing(conversion))!.facts).toEqual(['From 0 to 337 apartments']);
   });
 
   it('demolition', () => {
@@ -335,8 +324,9 @@ describe('stage (story 29)', () => {
   });
 
   it('only the filing’s own dates: permits and sign-offs are in their cards', () => {
-    expect(stage({ first_permit_date: '2025-03-03' })).toBe('Filed Jan 2025 · Approved Jun 2025');
-    expect(stage({ filing_status: 'LOC Issued', signoff_date: '2026-02-01' })).toBe('Filed Jan 2025 · Approved Jun 2025');
+    expect(stage({ first_permit_date: '2025-03-03' })).toBe('Approved Jun 2025');
+    expect(stage({ approved_date: null })).toBe('Filed Jan 2025');
+    expect(stage({ filing_status: 'LOC Issued', signoff_date: '2026-02-01' })).toBe('Approved Jun 2025');
   });
 
   it('says the status only when the dates don’t', () => {
@@ -352,7 +342,7 @@ describe('stage (story 29)', () => {
       if (words) expect(words).not.toMatch(/LOC|QA|CPE|Permit Entire|Objections|LL 158/);
       if (words && code !== 'On Hold') expect(words).not.toBe(code);
     }
-    expect(stage({ filing_status: 'Some New Code' })).toBe('Filed Jan 2025 · Approved Jun 2025');
+    expect(stage({ filing_status: 'Some New Code' })).toBe('Approved Jun 2025');
   });
 });
 
@@ -386,7 +376,7 @@ describe('estimated cost: the job’s, on the project', () => {
     );
     fireEvent.click(toggle(cards()[0]));
     fireEvent.click(nested(cards()[0])[0].querySelector('button')!);
-    expect(nested(cards()[0])[0].textContent).toContain('Tracking Number');
+    expect(nested(cards()[0])[0].textContent).toContain('Work Permit');
     expect(nested(cards()[0])[0].textContent).not.toMatch(/cost/i);
     cleanup();
     sheet(p);

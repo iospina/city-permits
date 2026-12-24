@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS permits (
   work_on_floor      TEXT,
   job_description    TEXT,
   estimated_job_cost TEXT,
+  applicant_business_name TEXT,
 
   -- dates (stored as TEXT — client parses)
   approved_date      TEXT,

@@ -12,7 +12,7 @@ vi.mock('../services/analytics', async (importOriginal) => {
   return { ...real, track: vi.fn(), initAnalytics: vi.fn() };
 });
 
-import PermitCard from './PermitCard';
+import { NestedPermitCard } from './PermitCard';
 import { track, AnalyticsEvents } from '../services/analytics';
 import type { Permit } from '../types';
 
@@ -32,9 +32,13 @@ const base = {
   issuedDate: '2026-11-02T00:00:00.000',
   expiredDate: '2027-11-02T00:00:00.000',
   isActive: true,
+  contractor: 'PJP & SONS LLC*',
+  renewals: 2,
+  firstIssued: '2024-11-02T00:00:00.000',
 } as unknown as Permit;
 const expired = { ...base, workType: 'Sprinklers', isActive: false, expiredDate: '2026-01-02T00:00:00.000' } as Permit;
 
+const labels = () => [...document.querySelectorAll('.cp-permit-label')].map((l) => l.textContent);
 const chevron = () => document.querySelector('.cp-permit-chevron') as HTMLButtonElement;
 const expandedCalls = () => vi.mocked(track).mock.calls.filter(([n]) => n === AnalyticsEvents.PERMIT_DETAILS_EXPANDED);
 
@@ -43,64 +47,67 @@ afterEach(cleanup);
 
 describe('Permit card header (story 20)', () => {
   it('active cards show no status tag', () => {
-    render(<PermitCard permit={base} expandable />);
+    render(<NestedPermitCard permit={base} bbl="1" />);
     expect(document.querySelector('.cp-permit-badge')).toBeNull();
     expect(screen.queryByText('Active')).toBeNull();
   });
 
   it('the title row holds only the title and the chevron (story 21)', () => {
-    render(<PermitCard permit={expired} expandable />);
+    render(<NestedPermitCard permit={expired} bbl="1" />);
     const title = document.querySelector('.cp-permit-title')!;
-    expect(title.textContent).toBe('Sprinklers');
+    expect(title.querySelector('.cp-permit-category')!.textContent).toBe('Sprinklers');
     expect(title.querySelector('.cp-permit-badge')).toBeNull();
     const header = document.querySelector('.cp-permit-header')!;
     expect(header.lastElementChild).toBe(chevron());
   });
 
   it('no Expand Details link; the chevron is the only toggle', () => {
-    render(<PermitCard permit={base} expandable />);
+    render(<NestedPermitCard permit={base} bbl="1" />);
     expect(screen.queryByText(/Expand Details|Collapse Details/)).toBeNull();
     expect(document.querySelectorAll('button[aria-expanded]')).toHaveLength(1);
   });
 
-  it('expands and collapses with the same extra fields, chevron rotating', () => {
-    render(<PermitCard permit={base} expandable />);
+  it('expands to only what belongs to the permit, in order (story 32), chevron rotating', () => {
+    render(<NestedPermitCard permit={base} bbl="1" />);
     const icon = () => chevron().querySelector('span') as HTMLElement;
-    expect(screen.queryByText('Tracking Number')).toBeNull();
+    expect(screen.queryByText('Contractor')).toBeNull();
     expect(icon().style.transform).toBe('rotate(0deg)');
 
     fireEvent.click(chevron());
-    for (const label of ['Work Permit', 'Approved', 'Work Location', 'Estimated Job Cost', 'Tracking Number', 'Job Filing Number', 'Sequence Number']) {
-      expect(screen.getByText(label)).toBeTruthy();
-    }
+    expect(labels()).toEqual(['Work Status', 'Issued', 'Expires', 'First Issued', 'Renewed', 'Contractor', 'Work Permit']);
+    expect(document.querySelector('.cp-permit-nested-body')!.textContent).toContain('PJP & Sons LLC');
     expect(chevron().getAttribute('aria-expanded')).toBe('true');
     expect(icon().style.transform).toBe('rotate(180deg)');
 
     fireEvent.click(chevron());
-    expect(screen.queryByText('Tracking Number')).toBeNull();
+    expect(screen.queryByText('Contractor')).toBeNull();
     expect(chevron().getAttribute('aria-expanded')).toBe('false');
     expect(icon().style.transform).toBe('rotate(0deg)');
   });
 
-  it('collapsed content is unchanged', () => {
-    render(<PermitCard permit={base} expandable />);
-    for (const label of ['Work Status', 'Issued', 'Expires', 'Filing Reason', 'Job Description']) {
-      expect(screen.getByText(label)).toBeTruthy();
-    }
+  it('never renewed: no First Issued or Renewed; renewed with its start not loaded: only Renewed', () => {
+    render(<NestedPermitCard permit={{ ...base, renewals: 0, contractor: '' }} bbl="1" only />);
+    expect(labels()).toEqual(['Work Status', 'Issued', 'Expires', 'Work Permit']);
+    cleanup();
+    render(<NestedPermitCard permit={{ ...base, renewals: 1, firstIssued: undefined }} bbl="1" only />);
+    expect(labels()).toEqual(['Work Status', 'Issued', 'Expires', 'Renewed', 'Contractor', 'Work Permit']);
+    expect(screen.getByText('1 time')).toBeTruthy();
   });
 
-  it('permit_details_expanded fires once per expand, with the same properties as before', () => {
+  it('permit_details_expanded fires once per expand', () => {
     const onExpand = vi.fn();
-    render(<PermitCard permit={base} expandable onExpand={onExpand} />);
+    render(<NestedPermitCard permit={base} bbl="1" onExpand={onExpand} />);
     fireEvent.click(chevron());
-    expect(expandedCalls()).toEqual([[AnalyticsEvents.PERMIT_DETAILS_EXPANDED, { trackingNumber: 'T-123' }]]);
+    expect(expandedCalls()).toEqual([[AnalyticsEvents.PERMIT_DETAILS_EXPANDED, {
+      trackingNumber: 'T-123', bbl: '1', permit_state: 'active', opened_from: 'card',
+    }]]);
     expect(onExpand).toHaveBeenCalledTimes(1);
     fireEvent.click(chevron()); // collapse: no event
     expect(expandedCalls()).toHaveLength(1);
   });
 
   it('is a native, labelled, focusable button (Enter and Space toggle it natively)', () => {
-    render(<PermitCard permit={base} expandable />);
+    render(<NestedPermitCard permit={base} bbl="1" />);
     const btn = screen.getByRole('button', { name: 'Show details for Foundation permit' });
     expect(btn.tagName).toBe('BUTTON');
     expect(btn.getAttribute('type')).toBe('button');

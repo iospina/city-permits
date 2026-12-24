@@ -20,6 +20,12 @@ export interface Permit {
   issuedDate: string;
   expiredDate: string;
   isActive: boolean;
+  /** The company doing the work, as DOB writes it. */
+  contractor?: string;
+  /** Story 32, set by mergeRenewals: how many times it was renewed. */
+  renewals?: number;
+  /** When it was first issued; unset while its first period isn't loaded. */
+  firstIssued?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -114,6 +120,8 @@ export interface RawPermitRow {
   work_on_floor: string;
   job_description: string;
   estimated_job_cost: string;
+  /** The contractor's company; empty on rows from before the sync that stores it. */
+  applicant_business_name?: string;
   /** DOB's own name for the cost, on rows read live. */
   estimated_job_costs?: string;
   approved_date: string;
@@ -177,7 +185,7 @@ export interface Project {
   /** "27 stories", "285 ft", "560 apartments", "497,823 sq ft". */
   facts: string[];
   description: string;
-  /** "Filed Aug 2025", "Approved Jul 2026". */
+  /** "Approved Jul 2026", "Permits active". */
   stage: string[];
   /** Whole dollars; 0 when DOB has none. */
   cost: number;

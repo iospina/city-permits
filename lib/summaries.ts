@@ -20,6 +20,7 @@ export interface SummaryRow {
   work_type?: string;
   job_description?: string;
   issued_date?: string;
+  sequence_number?: string;
   expired_date?: string;
   work_permit?: string;
   tracking_number?: string;
@@ -42,6 +43,7 @@ export function parcelForSummary(rows: SummaryRow[]): Parcel {
       ({
         workPermit: r.work_permit ?? '',
         trackingNumber: r.tracking_number ?? '',
+        sequenceNumber: Number(r.sequence_number) || 0,
         permitStatus: r.permit_status ?? '',
         workType: r.work_type ?? '',
         jobDescription: r.job_description ?? '',

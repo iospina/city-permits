@@ -3,7 +3,7 @@
 
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import PermitCard from './PermitCard';
+import { NestedPermitCard } from './PermitCard';
 import type { Permit } from '../types';
 
 const base: Permit = {
@@ -35,14 +35,14 @@ const row = (label: string) =>
 
 describe('Permit status in the Work Status row (stories 14, 20, 21)', () => {
   it('active permits: plain "Permit Issued", no tag, Expires', () => {
-    render(<PermitCard permit={{ ...base, isActive: true }} />);
+    render(<NestedPermitCard only bbl="1" permit={{ ...base, isActive: true }} />);
     expect(badge()).toBeNull();
     expect(row('Work Status').querySelector('.cp-permit-value')!.textContent).toBe('Permit Issued');
     expect(document.querySelector('.cp-permit-value--expired')).toBeNull();
   });
 
   it('expired: plain "Permit Issued", and the date in red, labelled Expired', () => {
-    render(<PermitCard permit={base} />);
+    render(<NestedPermitCard only bbl="1" permit={base} />);
     expect(row('Work Status').querySelector('.cp-permit-badge')).toBeNull();
     expect(row('Work Status').querySelector('.cp-permit-value')!.textContent).toBe('Permit Issued');
     expect(row('Expires')).toBeUndefined();
@@ -52,7 +52,7 @@ describe('Permit status in the Work Status row (stories 14, 20, 21)', () => {
   });
 
   it('signed-off: green tag with a check, not marked Expired', () => {
-    render(<PermitCard permit={{ ...base, permitStatus: 'Signed-off' }} />);
+    render(<NestedPermitCard only bbl="1" permit={{ ...base, permitStatus: 'Signed-off' }} />);
     const tag = row('Work Status').querySelector('.cp-permit-badge')!;
     expect(tag.textContent).toBe('check_circleSigned-off');
     expect(tag.classList.contains('cp-permit-badge--signed-off')).toBe(true);
@@ -60,7 +60,7 @@ describe('Permit status in the Work Status row (stories 14, 20, 21)', () => {
   });
 
   it('no tag next to the title', () => {
-    render(<PermitCard permit={base} />);
+    render(<NestedPermitCard only bbl="1" permit={base} />);
     expect(document.querySelector('.cp-permit-title .cp-permit-badge')).toBeNull();
   });
 });
