@@ -1358,6 +1358,8 @@ ul {
 
 .cp-project-fields dd {
   margin: 0;
+  /* "Expired, / not signed off", not a lone "off". */
+  text-wrap: balance;
   font-size: 14px;
   line-height: 1.4;
   color: var(--cp-text);
