@@ -152,6 +152,12 @@ export interface JobFiling {
   /** Earliest across all of the job's filings, not only the initial one. */
   first_permit_date: string | null;
   signoff_date: string | null;
+  /**
+   * What the job costs, from its filings (jobCost in lib/jobFilings.ts); null
+   * when DOB has no usable amount. Unset on rows from before the first sync
+   * that stores it.
+   */
+  cost?: string | null;
 }
 
 export type ProjectKind = 'new_building' | 'new_building_existing' | 'alteration' | 'demolition';
@@ -173,6 +179,8 @@ export interface Project {
   description: string;
   /** "Filed Aug 2025", "Approved Jul 2026". */
   stage: string[];
+  /** Whole dollars; 0 when DOB has none. */
+  cost: number;
   /** Day the initial filing was signed off, or '': shown on its permits. */
   signedOff: string;
   /** For the page description: "27-story new building with 560 apartments." */

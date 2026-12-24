@@ -108,11 +108,6 @@ function formatDate(iso: string): string {
   });
 }
 
-function formatCurrency(amount: number): string {
-  if (!amount) return '—';
-  return `$${Math.round(amount).toLocaleString('en-US')}`;
-}
-
 /** What an active or past card shows before "details". */
 function SummaryFields({
   permit,
@@ -204,12 +199,6 @@ function DetailFields({ permit }: { permit: Permit }) {
     <div className="cp-permit-field cp-permit-field--wrap">
       <span className="cp-permit-label">Work Location</span>
       <span className="cp-permit-value">{permit.workLocation || '—'}</span>
-    </div>
-    <div className="cp-permit-field">
-      <span className="cp-permit-label">Estimated Job Cost</span>
-      <span className={`cp-permit-value${permit.estimatedJobCost ? ' cp-permit-value--cost' : ''}`}>
-        {formatCurrency(permit.estimatedJobCost)}
-      </span>
     </div>
     <div className="cp-permit-field">
       <span className="cp-permit-label">Tracking Number</span>

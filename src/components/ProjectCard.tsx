@@ -73,7 +73,7 @@ function ProjectIcon({ project }: { project: Project }) {
 }
 
 /** "a · b · c", breaking only between items, never inside "497,823 sq ft". */
-function Items({ items }: { items: string[] }) {
+function Items({ items, last }: { items: string[]; last?: ReactNode }) {
   return (
     <>
       {items.map((item, i) => (
@@ -81,10 +81,16 @@ function Items({ items }: { items: string[] }) {
           {i > 0 && ' '}
           <span className="cp-project-item">
             {item}
-            {i < items.length - 1 && ' ·'}
+            {(i < items.length - 1 || last) && ' ·'}
           </span>
         </Fragment>
       ))}
+      {last && (
+        <>
+          {items.length > 0 && ' '}
+          <span className="cp-project-item">{last}</span>
+        </>
+      )}
     </>
   );
 }
@@ -236,9 +242,18 @@ export default function ProjectCard({
           {!project && (
             <p className="cp-project-description">Their project filing isn't in DOB's public data.</p>
           )}
-          {project && project.facts.length > 0 && (
+          {project && (project.facts.length > 0 || project.cost > 0) && (
             <p className="cp-project-facts">
-              <Items items={project.facts} />
+              <Items
+                items={project.facts}
+                last={
+                  project.cost > 0 && (
+                    <>
+                      <span className="cp-project-cost">${project.cost.toLocaleString('en-US')}</span> estimated cost
+                    </>
+                  )
+                }
+              />
             </p>
           )}
           {description && <p className="cp-project-description">{description}</p>}

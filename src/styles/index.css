@@ -1569,8 +1569,8 @@ ul {
   color: var(--cp-danger);
 }
 
-/* An estimated cost, when there is one. */
-.cp-permit-value--cost {
+/* A project's estimated cost, when DOB has one. */
+.cp-project-cost {
   font-weight: 700;
   color: var(--cp-money);
 }

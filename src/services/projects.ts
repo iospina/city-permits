@@ -11,7 +11,8 @@
 //     says "All permits signed off", with no date.
 //   Title of an alteration: its permits' work type when they share one
 //     ("Curb cut"), or the shed, fence or scaffold it is only for.
-//   Never used: cost (0 on many filings) and owner.
+//   Cost: the job's, not a permit's (jobCost in lib/jobFilings.ts).
+//   Never used: owner.
 // ---------------------------------------------------------------------------
 
 import type { JobFiling, Permit, Project, ProjectKind } from '../types/index.js';
@@ -261,6 +262,7 @@ export function projectFromFiling(
     description,
     stage: stageOf(f, signedOff),
     signedOff: signOffOf(f),
+    cost: Math.round(positive(f.cost) ?? 0),
     sentence,
     filedDate: isDay(f.filing_date) ? f.filing_date.slice(0, 10) : '',
   };

@@ -356,6 +356,44 @@ describe('stage (story 29)', () => {
   });
 });
 
+describe('estimated cost: the job’s, on the project', () => {
+  const raw = (n: string, cost: string | undefined, permit = true) => ({
+    job_filing_number: `M00635572-${n}`,
+    job_type: 'Alteration',
+    initial_cost: cost,
+    ...(permit ? { first_permit_date: '2024-08-08T00:00:00.000' } : {}),
+  });
+  const cost = (...rows: ReturnType<typeof raw>[]) => collapseFilings(rows)[0].cost;
+
+  it('one filing: DOB’s number; several with permits: each once, amendments left out', () => {
+    expect(cost(raw('I1', '10500'))).toBe('10500');
+    // 1000290024: 12 permits under the I1 and one under the S1.
+    expect(cost(raw('I1', '254666.82'), raw('S1', '70000'), raw('P1', '204666.78', false), raw('S2', '9', false))).toBe('324667');
+  });
+
+  it('one with no amount, or two the same: the initial filing’s alone', () => {
+    expect(cost(raw('I1', '66000'), raw('S1', '0'), raw('S2', '5000'))).toBe('66000');
+    expect(cost(raw('I1', '94000'), raw('S1', '94000'))).toBe('94000');
+    expect(cost(raw('I1', '0'), raw('S1', '30000'))).toBeNull();
+    expect(cost(raw('I1', undefined))).toBeNull();
+  });
+
+  it('shows on the project, never on a permit, and nothing when there is none', () => {
+    const p = parcelOf('4006680005');
+    sheet({ ...p, projects: p.projects!.map((x) => ({ ...x, cost: 6000000 })) });
+    expect(text(cards()[0], '.cp-project-facts')).toBe(
+      '27 stories · 285 ft · 560 apartments · 497,823 sq ft · $6,000,000 estimated cost',
+    );
+    fireEvent.click(toggle(cards()[0]));
+    fireEvent.click(nested(cards()[0])[0].querySelector('button')!);
+    expect(nested(cards()[0])[0].textContent).toContain('Tracking Number');
+    expect(nested(cards()[0])[0].textContent).not.toMatch(/cost/i);
+    cleanup();
+    sheet(p);
+    expect(document.body.textContent).not.toMatch(/estimated/i);
+  });
+});
+
 describe('summary and page description (story 29)', () => {
   const summary = (bbl: string) => summarizeParcel(parcelOf(bbl));
 
