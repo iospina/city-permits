@@ -58,15 +58,10 @@ function SuffixTooltip({ suffix, label }: { suffix: string; label: string }) {
 }
 
 /**
- * History status (stories 14, 20, 21). Shown once, in the Work Status row, in
- * DOB's own words. DOB has two statuses:
- *   Permit Issued past its expiry: "Permit Issued" in plain text, as for
- *     active permits; the date is in bold red and its label reads "Expired"
- *     instead of "Expires" (December 24). DOB never recorded the work as closed out, so
- *     it's worth asking about.
- *   Signed-off: green tag with a check, closed out properly.
- * Anything else DOB may add later shows as-is in neutral. Filled icons for
- * legibility at tag size; hidden from screen readers (the text says it).
+ * DOB's status, in its own words: a green tag with a check for Signed-off,
+ * neutral for anything DOB may add later. "Permit Issued" isn't shown: the
+ * heading says whether the permit is active, and an expired one has its date
+ * in red under "Expired" (story 32). Icons are hidden from screen readers.
  */
 function StatusTag({ status }: { status: string }) {
   const signedOff = status === 'Signed-off';
@@ -113,20 +108,16 @@ function PermitFields({ permit, signedOff = '' }: { permit: Permit; signedOff?: 
   const suffix = resolveWorkPermitSuffix(permit.workPermit, permit.workType);
   return (
     <>
-      <Field label="Work Status">
-        {/* Expired permits read "Permit Issued" as plain text, like active
-            ones; the date's label says Expired. */}
-        {!permit.isActive && permit.permitStatus && !expiredUnsigned ? (
+      {!permit.isActive && permit.permitStatus && !expiredUnsigned && (
+        <Field label="Work Status">
           <StatusTag status={permit.permitStatus} />
-        ) : (
-          permit.permitStatus || '—'
-        )}
-      </Field>
+          {signedOff && <span className="cp-permit-signed-date">{formatDate(`${signedOff}T00:00:00`)}</span>}
+        </Field>
+      )}
       <Field label="Issued">{formatDate(permit.issuedDate)}</Field>
       <Field label={expiredUnsigned ? 'Expired' : 'Expires'} expired={expiredUnsigned}>
         {formatDate(permit.expiredDate)}
       </Field>
-      {signedOff && <Field label="Signed Off">{formatDate(`${signedOff}T00:00:00`)}</Field>}
       {renewals > 0 && permit.firstIssued && <Field label="First Issued">{formatDate(permit.firstIssued)}</Field>}
       {renewals > 0 && <Field label="Renewed">{renewals === 1 ? '1 time' : `${renewals} times`}</Field>}
       <div className="cp-permit-details">

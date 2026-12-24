@@ -65,7 +65,7 @@ describe('project card (story 29)', () => {
     expect(text(card, '.cp-project-title')).toBe('New Building');
     expect(text(card, '.cp-project-facts')).toBe('27 stories · 285 ft · 560 apartments · 497,823 sq ft');
     // S9 is in plan examiner review; the project isn't.
-    expect(text(card, '.cp-project-stage')).toBe('Approved Jul 2026 · Permits active');
+    expect(text(card, '.cp-project-fields')).toBe('ApprovedJul 2026StatusPermits active');
     expect(card.textContent).not.toMatch(/run through|review|\$|cost|owner/i);
   });
 
@@ -93,9 +93,9 @@ describe('project card (story 29)', () => {
   it('every project starts closed and keeps its header', () => {
     sheet(parcelOf('3054840001'));
     expect(cards().map((c) => !c.querySelector<HTMLElement>('.cp-project-body')!.hidden)).toEqual([false, false, false, false]);
-    expect(text(cards()[1], '.cp-project-stage')).toMatch(/ · Permit active$/);
+    expect(text(cards()[1], '.cp-project-status dd')).toBe('Permit active');
     fireEvent.click(toggle(cards()[3]));
-    expect(nested(cards()[3]).map((n) => n.textContent)).toEqual([expect.stringMatching(/^PlumbingWork Status/)]);
+    expect(nested(cards()[3]).map((n) => n.textContent)).toEqual([expect.stringMatching(/^PlumbingIssued/)]);
   });
 
   it('a closed permit shows its work type and expiration; open, everything', () => {
@@ -103,7 +103,7 @@ describe('project card (story 29)', () => {
     const permit = nested(cards()[0]).find((n) => n.textContent!.startsWith('Sprinklers'))!;
     expect(text(permit, '.cp-permit-title')).toBe('Sprinklers Expires Dec 25, 2026');
     fireEvent.click(permit.querySelector('button')!);
-    for (const label of ['Work Status', 'Issued', 'Expires', 'Work Permit']) {
+    for (const label of ['Issued', 'Expires', 'Work Permit']) {
       expect(permit.textContent).toContain(label);
     }
     expect(expands()).toBe(1);
@@ -119,7 +119,7 @@ describe('project card (story 29)', () => {
     expect(nested(shed)).toHaveLength(1);
     expect(permit.querySelector('.cp-permit-title')).toBeNull();
     expect(permit.querySelector('.cp-permit-chevron')).toBeNull();
-    expect(text(permit, '.cp-permit-label')).toBe('Work Status');
+    expect(text(permit, '.cp-permit-label')).toBe('Issued');
     expect(permit.textContent).toContain('Work Permit');
     fireEvent.click(toggle(shed));
     expect(shed.querySelector<HTMLElement>('.cp-project-body')!.hidden).toBe(true);
@@ -208,8 +208,16 @@ describe('project card (story 29)', () => {
   it('says what it is, how big it is, where it stands, in that order (story 32)', () => {
     const p = parcelOf('3054840001');
     sheet({ ...p, projects: p.projects!.map((x) => ({ ...x, cost: 25000 })) });
+    expect(text(cards()[0], '.cp-project-text')).toMatch(/^New Building\d+ stories/);
     expect([...cards()[1].querySelector('.cp-project-text')!.children].map((e) => e.className)).toEqual([
-      'cp-project-title', 'cp-project-description', 'cp-project-facts', 'cp-project-stage',
+      'cp-project-title', 'cp-project-description',
+    ]);
+    expect([...cards()[1].children].slice(0, 3).map((e) => e.className)).toEqual([
+      'cp-project-header', 'cp-project-fields', 'cp-permits-header cp-card-toggle',
+    ]);
+    // Each fact under its key, not the permits' rows.
+    expect([...cards()[1].querySelectorAll('dt')].map((e) => e.textContent)).toEqual([
+      'Estimated Cost', expect.stringMatching(/^(Approved|Filed)$/), 'Status',
     ]);
   });
 
@@ -313,7 +321,7 @@ describe('project card (story 29)', () => {
 });
 
 describe('stage (story 29)', () => {
-  const stage = (o: Partial<JobFiling>) => projectFromFiling(filing(o))!.stage.join(' · ');
+  const stage = (o: Partial<JobFiling>) => projectFromFiling(filing(o))!.stage.map(([k, v]) => (k === 'Status' ? v : `${k} ${v}`)).join(' · ');
 
   it('first permit is the earliest across the job’s filings', () => {
     const [f] = collapseFilings([
@@ -371,9 +379,8 @@ describe('estimated cost: the job’s, on the project', () => {
   it('shows on the project, never on a permit, and nothing when there is none', () => {
     const p = parcelOf('4006680005');
     sheet({ ...p, projects: p.projects!.map((x) => ({ ...x, cost: 6000000 })) });
-    expect(text(cards()[0], '.cp-project-facts')).toBe(
-      '27 stories · 285 ft · 560 apartments · 497,823 sq ft · $6,000,000 estimated cost',
-    );
+    expect(text(cards()[0], '.cp-project-facts')).toBe('27 stories · 285 ft · 560 apartments · 497,823 sq ft');
+    expect(text(cards()[0], '.cp-project-fields')).toBe('Estimated Cost$6,000,000ApprovedJul 2026StatusPermits active');
     fireEvent.click(toggle(cards()[0]));
     fireEvent.click(nested(cards()[0])[0].querySelector('button')!);
     expect(nested(cards()[0])[0].textContent).toContain('Work Permit');

@@ -34,17 +34,16 @@ const row = (label: string) =>
   )!;
 
 describe('Permit status in the Work Status row (stories 14, 20, 21)', () => {
-  it('active permits: plain "Permit Issued", no tag, Expires', () => {
+  it('active permits: no status, their heading says it', () => {
     render(<NestedPermitCard only bbl="1" permit={{ ...base, isActive: true }} />);
     expect(badge()).toBeNull();
-    expect(row('Work Status').querySelector('.cp-permit-value')!.textContent).toBe('Permit Issued');
+    expect(row('Work Status')).toBeUndefined();
     expect(document.querySelector('.cp-permit-value--expired')).toBeNull();
   });
 
-  it('expired: plain "Permit Issued", and the date in red, labelled Expired', () => {
+  it('expired: no status, and the date in red, labelled Expired', () => {
     render(<NestedPermitCard only bbl="1" permit={base} />);
-    expect(row('Work Status').querySelector('.cp-permit-badge')).toBeNull();
-    expect(row('Work Status').querySelector('.cp-permit-value')!.textContent).toBe('Permit Issued');
+    expect(row('Work Status')).toBeUndefined();
     expect(row('Expires')).toBeUndefined();
     expect(row('Expired').querySelector('.cp-permit-value--expired')).not.toBeNull();
     expect(row('Expired').querySelector('.cp-permit-value')!.textContent).toBe('Dec 14, 2026');

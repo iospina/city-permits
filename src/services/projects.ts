@@ -290,22 +290,21 @@ export function permitsState(permits: Permit[]): string {
   const signed = permits.filter((p) => p.permitStatus === 'Signed-off').length;
   if (!permits.length) return '';
   if (signed === permits.length) return one ? 'Permit signed off' : 'All permits signed off';
-  if (signed) return 'Some permits not signed off';
-  return one ? 'Permit expired, not signed off' : 'Permits expired, not signed off';
+  if (signed) return 'Partly signed off';
+  return 'Expired, not signed off';
 }
 
-/** "Approved Jul 2026" ("Filed Aug 2025" before that), then one status. */
-function stageOf(f: JobFiling, state: string): string[] {
-  const date = isDay(f.approved_date)
-    ? `Approved ${monthYear(f.approved_date)}`
-    : isDay(f.filing_date)
-      ? `Filed ${monthYear(f.filing_date)}`
-      : '';
+/** When it was approved (filed, before that), then one status. */
+function stageOf(f: JobFiling, state: string): Array<[string, string]> {
+  const date: [string, string] = isDay(f.approved_date)
+    ? ['Approved', monthYear(f.approved_date)]
+    : ['Filed', isDay(f.filing_date) ? monthYear(f.filing_date) : ''];
   const status = squash(f.filing_status ?? '');
   // The whole job's status, when it says more than its permits do.
   const text = STATUS_TEXT[status] ?? null;
   const own = text && status === 'CO Issued' && isDay(f.signoff_date) ? `${text} ${monthYear(f.signoff_date)}` : text;
-  return [date, own ?? state].filter(Boolean);
+  const rows: Array<[string, string]> = [date, ['Status', own ?? state]];
+  return rows.filter(([, value]) => value);
 }
 
 /**

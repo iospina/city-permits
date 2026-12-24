@@ -74,7 +74,7 @@ describe('Permit card header (story 20)', () => {
     expect(icon().style.transform).toBe('rotate(0deg)');
 
     fireEvent.click(chevron());
-    expect(labels()).toEqual(['Work Status', 'Issued', 'Expires', 'First Issued', 'Renewed', 'Contractor', 'Work Permit']);
+    expect(labels()).toEqual(['Issued', 'Expires', 'First Issued', 'Renewed', 'Contractor', 'Work Permit']);
     expect(document.querySelector('.cp-permit-nested-body')!.textContent).toContain('PJP & Sons LLC');
     expect(chevron().getAttribute('aria-expanded')).toBe('true');
     expect(icon().style.transform).toBe('rotate(180deg)');
@@ -87,10 +87,10 @@ describe('Permit card header (story 20)', () => {
 
   it('never renewed: no First Issued or Renewed; renewed with its start not loaded: only Renewed', () => {
     render(<NestedPermitCard permit={{ ...base, renewals: 0, contractor: '' }} bbl="1" only />);
-    expect(labels()).toEqual(['Work Status', 'Issued', 'Expires', 'Work Permit']);
+    expect(labels()).toEqual(['Issued', 'Expires', 'Work Permit']);
     cleanup();
     render(<NestedPermitCard permit={{ ...base, renewals: 1, firstIssued: undefined }} bbl="1" only />);
-    expect(labels()).toEqual(['Work Status', 'Issued', 'Expires', 'Renewed', 'Contractor', 'Work Permit']);
+    expect(labels()).toEqual(['Issued', 'Expires', 'Renewed', 'Contractor', 'Work Permit']);
     expect(screen.getByText('1 time')).toBeTruthy();
   });
 

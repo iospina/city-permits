@@ -96,7 +96,7 @@ describe('4005680043: every past permit belongs to an active project', () => {
     sheet(parcelOf('4005680043'));
     const row = pastRows(cards("What's Being Built Here")[0])[0];
     fireEvent.click(row.querySelector('button')!);
-    for (const label of ['Work Status', 'Issued', 'Expired', 'Work Permit']) {
+    for (const label of ['Issued', 'Expired', 'Work Permit']) {
       expect(row.textContent).toContain(label);
     }
     expect(row.querySelector('.cp-permit-value--expired')).not.toBeNull();
@@ -138,7 +138,7 @@ describe('Permit History keeps finished projects', () => {
     const finished = cards('Permit History');
     expect(finished).toHaveLength(1);
     expect(text(finished[0], '.cp-project-count')).toBe('1 Past Permit');
-    expect(text(finished[0], '.cp-project-stage')).toMatch(/ · Permit signed off$/);
+    expect(text(finished[0], '.cp-project-status dd')).toBe('Permit signed off');
     expect(finished[0].textContent).toContain('Renewed5 times');
     expect(finished[0].querySelector<HTMLElement>('.cp-project-body')!.hidden).toBe(true);
 
@@ -216,8 +216,8 @@ describe('sign-off date', () => {
   it('is in the permit’s card, not in the project', () => {
     sheet(parcelOf('3029770001'));
     const [card] = cards('Permit History');
-    expect(text(card, '.cp-project-stage')).toBe('Approved Jan 2026 · Permit signed off');
-    expect(field('Signed Off')).toMatch(/^Apr \d+, 2026$/);
+    expect(text(card, '.cp-project-fields')).toContain('ApprovedJan 2026StatusPermit signed off');
+    expect(field('Work Status')).toMatch(/Signed-offApr \d+, 2026$/);
   });
 
   it('where a project’s permits stand', () => {
@@ -227,9 +227,9 @@ describe('sign-off date', () => {
     expect(permitsState([active, active, expired])).toBe('Permits active');
     expect(permitsState([signed])).toBe('Permit signed off');
     expect(permitsState([signed, signed])).toBe('All permits signed off');
-    expect(permitsState([expired])).toBe('Permit expired, not signed off');
-    expect(permitsState([expired, expired])).toBe('Permits expired, not signed off');
-    expect(permitsState([signed, expired])).toBe('Some permits not signed off');
+    expect(permitsState([expired])).toBe('Expired, not signed off');
+    expect(permitsState([expired, expired])).toBe('Expired, not signed off');
+    expect(permitsState([signed, expired])).toBe('Partly signed off');
   });
 
   it('only for permits of the filing it belongs to, once signed off', () => {

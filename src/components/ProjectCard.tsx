@@ -73,25 +73,39 @@ function ProjectIcon({ project }: { project: Project }) {
 }
 
 /** "a · b · c", breaking only between items, never inside "497,823 sq ft". */
-function Items({ items, last }: { items: string[]; last?: ReactNode }) {
+function Items({ items }: { items: string[] }) {
+  return items.map((item, i) => (
+    <Fragment key={item}>
+      {i > 0 && ' '}
+      <span className="cp-project-item">
+        {item}
+        {i < items.length - 1 && ' ·'}
+      </span>
+    </Fragment>
+  ));
+}
+
+/**
+ * Its cost, date and status, each under its key (story 32). Permits have
+ * their keys in rows instead, so the two levels don't look alike.
+ */
+function ProjectFields({ project }: { project: Project }) {
+  if (!project.cost && !project.stage.length) return null;
   return (
-    <>
-      {items.map((item, i) => (
-        <Fragment key={item}>
-          {i > 0 && ' '}
-          <span className="cp-project-item">
-            {item}
-            {(i < items.length - 1 || last) && ' ·'}
-          </span>
-        </Fragment>
-      ))}
-      {last && (
-        <>
-          {items.length > 0 && ' '}
-          <span className="cp-project-item">{last}</span>
-        </>
+    <dl className="cp-project-fields">
+      {project.cost > 0 && (
+        <div>
+          <dt>Estimated Cost</dt>
+          <dd className="cp-project-cost">${project.cost.toLocaleString('en-US')}</dd>
+        </div>
       )}
-    </>
+      {project.stage.map(([key, value]) => (
+        <div key={key} className={key === 'Status' ? 'cp-project-status' : undefined}>
+          <dt>{key}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -238,27 +252,14 @@ export default function ProjectCard({
           )}
           {/* What it is, how big it is, where it stands (story 32). */}
           {description && <p className="cp-project-description">{description}</p>}
-          {project && (project.facts.length > 0 || project.cost > 0) && (
+          {project && project.facts.length > 0 && (
             <p className="cp-project-facts">
-              <Items
-                items={project.facts}
-                last={
-                  project.cost > 0 && (
-                    <>
-                      <span className="cp-project-cost">${project.cost.toLocaleString('en-US')}</span> estimated cost
-                    </>
-                  )
-                }
-              />
-            </p>
-          )}
-          {project && project.stage.length > 0 && (
-            <p className="cp-project-stage">
-              <Items items={project.stage} />
+              <Items items={project.facts} />
             </p>
           )}
         </div>
       </div>
+      {project && <ProjectFields project={project} />}
 
       {/* Heads the list of permits and opens it, lined up with their cards and
           with the past permits' heading. */}

@@ -187,8 +187,8 @@ export interface Project {
   /** "27 stories", "285 ft", "560 apartments", "497,823 sq ft". */
   facts: string[];
   description: string;
-  /** "Approved Jul 2026", "Permits active". */
-  stage: string[];
+  /** Key and value: ["Approved", "Jul 2026"], ["Status", "Permits active"]. */
+  stage: Array<[string, string]>;
   /** Whole dollars; 0 when DOB has none. */
   cost: number;
   /** Day the initial filing was signed off, or '': shown on its permits. */
