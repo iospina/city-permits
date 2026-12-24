@@ -7,7 +7,8 @@
 //   Type, size and stage: the job's initial filing (I1). Later filings (S, Z)
 //     are per work type and never set the project's stage.
 //   Only what the filing itself says (December 24): when permits were issued
-//     and signed off is in each permit's card, never here.
+//     and signed off is in each permit's card, never here. A finished project
+//     says "All permits signed off", with no date.
 //   Title of an alteration: its permits' work type when they share one
 //     ("Curb cut"), or the shed, fence or scaffold it is only for.
 //   Never used: cost (0 on many filings) and owner.
@@ -204,10 +205,13 @@ function alterationTitle(workTypes: string[]): string {
 /**
  * The project a filing describes, or null for a job type that builds nothing.
  * workTypes: those of the job's active permits, or past ones when none is.
+ * signedOff: how many permits it has, when nothing is active and every one is
+ * signed off.
  */
 export function projectFromFiling(
   f: JobFiling,
   workTypes: string[] = [],
+  signedOff = 0,
 ): Project | null {
   const kind = KIND[squash(f.job_type ?? '')];
   if (!kind) return null;
@@ -255,7 +259,7 @@ export function projectFromFiling(
     siteOnly: workTypes.length > 0 && workTypes.every((t) => t in SITE_NOUN),
     facts,
     description,
-    stage: stageOf(f),
+    stage: stageOf(f, signedOff),
     signedOff: signOffOf(f),
     sentence,
     filedDate: isDay(f.filing_date) ? f.filing_date.slice(0, 10) : '',
@@ -276,7 +280,7 @@ export function permitSignOff(permit: Permit, filingSignedOff: string): string {
 }
 
 /** "Filed Aug 2025", "Approved Jul 2026", in date order, and its status when it says more. */
-function stageOf(f: JobFiling): string[] {
+function stageOf(f: JobFiling, signedOff: number): string[] {
   const dated = (
     [
       ['Filed', f.filing_date],
@@ -288,6 +292,8 @@ function stageOf(f: JobFiling): string[] {
     .map(([label, d]) => `${label} ${monthYear(d)}`);
 
   const status = squash(f.filing_status ?? '');
+  // Whether the project is finished is the project's; the date, each permit's.
+  if (status === 'LOC Issued' && signedOff) return [...dated, signedOff === 1 ? 'Permit signed off' : 'All permits signed off'];
   const text = STATUS_TEXT[status] ?? null;
   if (!text) return dated;
   const signed = status === 'CO Issued' && isDay(f.signoff_date);
@@ -372,7 +378,11 @@ export function groupPastPermits(
   for (const [job, permits] of byJob) {
     const filing = filed.get(job);
     const project = filing
-      ? projectFromFiling(filing, permits.map((p) => p.workType))
+      ? projectFromFiling(
+          filing,
+          permits.map((p) => p.workType),
+          permits.every((p) => p.permitStatus === 'Signed-off') ? permits.length : 0,
+        )
       : null;
     if (project) finished.push({ project, permits });
     else other.push(...permits);

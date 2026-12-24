@@ -20,7 +20,7 @@ import ParcelDetailSheet from '../src/components/ParcelDetailSheet';
 import { attachFilings, collapseFilings } from '../lib/jobFilings';
 import { renderParcelApp } from '../src/entry-server';
 import { groupRowsIntoParcels } from '../src/services/parcelGrouping';
-import { pastDates, permitSignOff } from '../src/services/projects';
+import { groupPastPermits, pastDates, permitSignOff } from '../src/services/projects';
 import { track, AnalyticsEvents } from '../src/services/analytics';
 import type { Parcel, Permit } from '../src/types';
 
@@ -209,8 +209,17 @@ describe('sign-off date', () => {
   it('is in the permit’s card, not in the project', () => {
     sheet(parcelOf('3029770001'));
     const [card] = cards('Permit History');
-    expect(text(card, '.cp-project-stage')).toBe('Filed Oct 2025 · Approved Jan 2026');
+    expect(text(card, '.cp-project-stage')).toBe('Filed Oct 2025 · Approved Jan 2026 · Permit signed off');
     expect(field('Signed Off')).toMatch(/^Apr \d+, 2026$/);
+  });
+
+  it('a finished project says its permits are signed off only when every one is', () => {
+    const p = parcelOf('3029770001');
+    const [one] = p.permitHistory;
+    const last = (...permits: Permit[]) => groupPastPermits(permits, [], p.pastFilings).finished[0].project!.stage.at(-1);
+    expect(last(one)).toBe('Permit signed off');
+    expect(last(one, one)).toBe('All permits signed off');
+    expect(last(one, { ...one, permitStatus: 'Permit Issued' })).toBe('Approved Jan 2026');
   });
 
   it('only for permits of the filing it belongs to, once signed off', () => {
