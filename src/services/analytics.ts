@@ -87,11 +87,23 @@ export const AnalyticsEvents = {
    * Canonical replacement for the older parcel_sheet_opened_from_* pair.
    */
   PARCEL_DETAIL_VIEWED: 'parcel_detail_viewed',
+  /**
+   * Activation: a visitor's tap put a permit's details on screen.
+   * { trackingNumber, bbl, permit_state ∈ 'active' | 'past',
+   *   opened_from ∈ 'card' | 'heading' (the only permit under its heading) }
+   */
   PERMIT_DETAILS_EXPANDED: 'permit_details_expanded',
   PERMIT_HISTORY_EXPANDED: 'permit_history_expanded',
   /**
-   * Story 30: a project's past permits opened, from its closed line or, for a
-   * finished project, from its card in Permit History.
+   * A project's active permits opened from their heading. With one permit,
+   * permit_details_expanded fires too. Replaces project_card_expanded
+   * (December 23 and 24, 2026).
+   * { bbl, job_type (DOB's; null for permits with no filing), active_count }
+   */
+  ACTIVE_PERMITS_EXPANDED: 'active_permits_expanded',
+  /**
+   * Story 30: the same for its past permits, also when the project is
+   * finished and in Permit History.
    * { bbl, job_type (DOB's; null for permits with no filing), past_count }
    */
   PAST_PERMITS_EXPANDED: 'past_permits_expanded',
@@ -139,11 +151,6 @@ export const AnalyticsEvents = {
    * { bbl, job_type (DOB's, of the first card), project_count }
    */
   PROJECT_CARD_SHOWN: 'project_card_shown',
-  /**
-   * Someone tapped a project's permits open, in either section. { bbl, job_type (DOB's), active_count,
-   * permit_auto_opened: its only active permit opened along with it }
-   */
-  PROJECT_CARD_EXPANDED: 'project_card_expanded',
   SAVED_LIST_ITEM_OPENED: 'saved_list_item_opened',
   WATCH_PROMPT_SHOWN: 'watch_prompt_shown',
   WATCH_PROMPT_YES: 'watch_prompt_yes',

@@ -216,8 +216,17 @@ function isExpiredUnsigned(permit: Permit): boolean {
 
 const titleOf = (permit: Permit) => permit.workType || permit.workPermitText || 'Permit';
 
-function trackExpand(permit: Permit): void {
-  track(AnalyticsEvents.PERMIT_DETAILS_EXPANDED, { trackingNumber: permit.trackingNumber });
+/**
+ * A visitor's tap put a permit's details on screen: activation. openedFrom:
+ * the permit's own card, or its heading when it's the only one there.
+ */
+export function trackPermitOpened(permit: Permit, bbl: string, openedFrom: 'card' | 'heading'): void {
+  track(AnalyticsEvents.PERMIT_DETAILS_EXPANDED, {
+    trackingNumber: permit.trackingNumber,
+    bbl,
+    permit_state: permit.isActive ? 'active' : 'past',
+    opened_from: openedFrom,
+  });
 }
 
 export function ChevronButton({ open, label, onClick }: { open: boolean; label: string; onClick: () => void }) {
@@ -247,13 +256,18 @@ export function expiresText(permit: Permit): string {
  * say the same.
  *
  * When the project's title is already the work type, repeating it says
- * nothing: a project's only active permit (only) reads "Active Permit", and a
- * past one just its dates, with the work type for screen readers.
+ * nothing: a past one shows just its dates, with the work type for screen
+ * readers.
+ *
+ * only: the one permit under its heading. The heading opens and closes it and
+ * has its dates, so the card has no chevron, and a title only when the
+ * project's doesn't say it.
  * detailsInHtml: keep the closed details in the markup, hidden, so the server
  * HTML has them.
  */
 export function NestedPermitCard({
   permit,
+  bbl,
   projectTitle,
   projectDescription,
   only = false,
@@ -261,14 +275,14 @@ export function NestedPermitCard({
   detailsInHtml = false,
 }: {
   permit: Permit;
+  bbl: string;
   projectTitle?: string;
   projectDescription?: string;
-  /** The project's only active permit: starts open. */
   only?: boolean;
   onExpand?: () => void;
   detailsInHtml?: boolean;
 }) {
-  const [open, setOpen] = useState(only);
+  const [open, setOpen] = useState(false);
   const title = titleOf(permit);
   const titled = projectTitle?.toLowerCase() === title.toLowerCase();
   const dates = permit.isActive ? [expiresText(permit)].filter(Boolean) : pastDates(permit);
@@ -276,12 +290,30 @@ export function NestedPermitCard({
   const toggle = () => {
     setOpen(!open);
     if (!open) {
-      trackExpand(permit);
+      trackPermitOpened(permit, bbl, 'card');
       onExpand?.();
     }
   };
+  const className = `cp-permit-card cp-permit-card--nested${permit.isActive ? '' : ' cp-permit-card--past'}`;
+  if (only) {
+    return (
+      <div className={className}>
+        {!titled && (
+          <div className="cp-permit-header">
+            <span className="cp-permit-title">
+              <span className="cp-permit-category">{title}</span>
+            </span>
+          </div>
+        )}
+        <div className="cp-permit-nested-body">
+          <SummaryFields permit={permit} projectDescription={projectDescription} />
+          <DetailFields permit={permit} />
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className={`cp-permit-card cp-permit-card--nested${permit.isActive ? '' : ' cp-permit-card--past'}`}>
+    <div className={className}>
       <div className="cp-permit-header cp-card-toggle">
         <span className="cp-permit-title">
           <span className="cp-permit-title-line">
@@ -291,7 +323,7 @@ export function NestedPermitCard({
                 {dates.join(' · ')}
               </span>
             ) : (
-              <span className="cp-permit-category">{titled && only ? 'Active Permit' : title}</span>
+              <span className="cp-permit-category">{title}</span>
             )}
             {!open && !datesOnly && dates.length > 0 && (
               <>
@@ -321,7 +353,7 @@ export default function PermitCard({ permit, expandable = false, onExpand }: Per
     const next = !expanded;
     setExpanded(next);
     if (next) {
-      trackExpand(permit);
+      track(AnalyticsEvents.PERMIT_DETAILS_EXPANDED, { trackingNumber: permit.trackingNumber });
       onExpand?.();
     }
   };

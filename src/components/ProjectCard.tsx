@@ -15,14 +15,15 @@
 // Every card reads the same way: the icon, title and description are the
 // project's, always in view, and permits are always cards inside it, even
 // when there is one. Active and past permits each open from their own heading,
-// both closed at first; the project itself doesn't open or close.
+// both closed at first; the project itself doesn't open or close. A heading
+// with one permit opens it whole: only cards you choose from have a chevron.
 // ---------------------------------------------------------------------------
 
 import { Fragment, useState, type ReactNode } from 'react';
 import type { Permit, Project } from '../types';
 import { cardDescription, pastDates, type PermitGroup } from '../services/projects';
 import { track, AnalyticsEvents } from '../services/analytics';
-import { ChevronButton, NestedPermitCard, expiresText } from './PermitCard';
+import { ChevronButton, NestedPermitCard, expiresText, trackPermitOpened } from './PermitCard';
 
 /** Ignacio's icons, on Material's 24px grid (story 29). */
 function WreckingBall() {
@@ -105,16 +106,21 @@ function headingCase(title: string): string {
   );
 }
 
-function trackPast(bbl: string, project: Project | null, count: number): void {
-  track(AnalyticsEvents.PAST_PERMITS_EXPANDED, { bbl, job_type: project?.jobType ?? null, past_count: count });
+/** A list was tapped open; when it holds one permit, so was the permit. */
+function trackList(event: string, bbl: string, project: Project | null, permits: Permit[]): void {
+  const counted = event === AnalyticsEvents.PAST_PERMITS_EXPANDED ? 'past_count' : 'active_count';
+  track(event, { bbl, job_type: project?.jobType ?? null, [counted]: permits.length });
+  if (permits.length === 1) trackPermitOpened(permits[0], bbl, 'heading');
 }
 
 function PastList({
+  bbl,
   permits,
   project,
   description,
   detailsInHtml,
 }: {
+  bbl: string;
   permits: Permit[];
   project: Project | null;
   /** The one on the project's card. */
@@ -127,6 +133,8 @@ function PastList({
         <NestedPermitCard
           key={`${p.trackingNumber}-${i}`}
           permit={p}
+          bbl={bbl}
+          only={permits.length === 1}
           projectTitle={project?.title}
           projectDescription={description}
           detailsInHtml={detailsInHtml}
@@ -152,16 +160,18 @@ function PastPermits({
   const label = heading(permits.length, 'Past');
   const toggle = () => {
     setOpen(!open);
-    if (!open) trackPast(bbl, project, permits.length);
+    if (!open) trackList(AnalyticsEvents.PAST_PERMITS_EXPANDED, bbl, project, permits);
   };
   return (
     <div className="cp-past">
       <div className="cp-permits-header cp-card-toggle">
-        <span className="cp-past-title">{label}</span>
+        <p className="cp-project-count cp-past-title">
+          <Items items={[label, ...(permits.length === 1 ? pastDates(permits[0]) : [])]} strongFirst />
+        </p>
         <ChevronButton open={open} label={`${open ? 'Hide' : 'Show'} ${label} for ${headingCase(project.title)}`} onClick={toggle} />
       </div>
       <div className="cp-past-list" hidden={!open}>
-        <PastList permits={permits} project={project} description={description} />
+        <PastList bbl={bbl} permits={permits} project={project} description={description} />
       </div>
     </div>
   );
@@ -202,25 +212,20 @@ export default function ProjectCard({
   const finished = permits.length === 0;
   const title = project ? headingCase(project.title) : hasProjects || finished ? 'Other Permits' : 'Active Permits';
   const description = project ? cardDescription(project, [...permits.map((p) => p.permit), ...past]) : '';
-  // Counted so a project's only active permit opens along with it.
-  const [openings, setOpenings] = useState(0);
   const count = finished ? heading(past.length, 'Past') : heading(permits.length, 'Active');
-  const single = project && permits.length === 1 ? permits[0] : null;
-  const singlePast = project && finished && past.length === 1 ? past[0] : null;
-  const dates = single ? [expiresText(single.permit)].filter(Boolean) : singlePast ? pastDates(singlePast) : [];
+  const only = permits.length === 1;
+  const dates = only
+    ? [expiresText(permits[0].permit)].filter(Boolean)
+    : finished && past.length === 1
+      ? pastDates(past[0])
+      : [];
   const toggle = () => {
     setOpen(!open);
     if (open) return;
-    if (finished) trackPast(bbl, project, past.length);
-    setOpenings(openings + 1);
-    if (!project) return;
-    track(AnalyticsEvents.PROJECT_CARD_EXPANDED, {
-      bbl,
-      job_type: project.jobType,
-      active_count: permits.length,
-      permit_auto_opened: Boolean(single),
-    });
-    onProjectExpand?.(project.jobNumber);
+    if (finished) trackList(AnalyticsEvents.PAST_PERMITS_EXPANDED, bbl, project, past);
+    else trackList(AnalyticsEvents.ACTIVE_PERMITS_EXPANDED, bbl, project, permits.map((p) => p.permit));
+    if (project) onProjectExpand?.(project.jobNumber);
+    else if (only) onPermitExpand?.(permits[0].index);
   };
 
   return (
@@ -257,13 +262,13 @@ export default function ProjectCard({
 
       <div className="cp-project-body" hidden={!open}>
         {permits.map(({ permit, index }) => (
-          // The key reopens a project's only permit each time the project opens.
-          <Fragment key={`${permit.trackingNumber}-${index}${single ? `-${openings}` : ''}`}>
+          <Fragment key={`${permit.trackingNumber}-${index}`}>
             <NestedPermitCard
               permit={permit}
+              bbl={bbl}
               projectTitle={project?.title}
               projectDescription={description}
-              only={Boolean(single)}
+              only={only}
               onExpand={() => onPermitExpand?.(index)}
             />
             {afterPermit?.(index)}
@@ -271,7 +276,7 @@ export default function ProjectCard({
         ))}
         {!finished && project && afterProject?.(project.jobNumber)}
         {finished && (
-          <PastList permits={past} project={project} description={description} detailsInHtml={detailsInHtml} />
+          <PastList bbl={bbl} permits={past} project={project} description={description} detailsInHtml={detailsInHtml} />
         )}
         {finished && project && afterProject?.(project.jobNumber)}
       </div>

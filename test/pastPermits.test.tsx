@@ -140,9 +140,8 @@ describe('Permit History keeps finished projects', () => {
     expect(events(AnalyticsEvents.PAST_PERMITS_EXPANDED)).toEqual([
       { bbl: '1016330013', job_type: 'Alteration', past_count: 6 },
     ]);
-    expect(events(AnalyticsEvents.PROJECT_CARD_EXPANDED)).toEqual([
-      { bbl: '1016330013', job_type: 'Alteration', active_count: 0, permit_auto_opened: false },
-    ]);
+    expect(events(AnalyticsEvents.ACTIVE_PERMITS_EXPANDED)).toEqual([]);
+    expect(events(AnalyticsEvents.PERMIT_DETAILS_EXPANDED)).toEqual([]);
   });
 
   it('1011110001: no permit lost or repeated, finished projects by most recent permit', () => {
@@ -183,7 +182,14 @@ describe('3029770001: only past permits', () => {
     expect(text(card, '.cp-project-title')).toMatch(/^Demolition/);
     expect(text(card, '.cp-project-count')).toMatch(/^1 Past Permit · /);
     expect(card.querySelector<HTMLElement>('.cp-project-body')!.hidden).toBe(true);
-    expect(text(pastRows(card)[0], '.cp-permit-title')).toBe('Full Demolition Feb 2026 · Signed off');
+    // The only one: one tap from its heading to its details.
+    expect(text(pastRows(card)[0], '.cp-permit-title')).toBe('Full Demolition');
+    expect(pastRows(card)[0].querySelector('.cp-permit-chevron')).toBeNull();
+    fireEvent.click(card.querySelector('.cp-permits-header button')!);
+    expect(events(AnalyticsEvents.PAST_PERMITS_EXPANDED)).toHaveLength(1);
+    expect(events(AnalyticsEvents.PERMIT_DETAILS_EXPANDED)).toEqual([
+      expect.objectContaining({ bbl: '3029770001', permit_state: 'past', opened_from: 'heading' }),
+    ]);
     expect(text(document, '.cp-section-totals')).toBeNull();
     expect(events(AnalyticsEvents.PROJECT_CARD_SHOWN)).toEqual([]);
   });

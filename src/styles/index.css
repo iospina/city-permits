@@ -1339,8 +1339,7 @@ ul {
   color: var(--cp-text-2);
 }
 
-.cp-project-count strong,
-.cp-past-title {
+.cp-project-count strong {
   font-weight: 500;
   color: var(--cp-text);
 }
@@ -1422,12 +1421,7 @@ ul {
   padding: 10px 12px 10px 0;
 }
 
-.cp-past-title {
-  font-size: 13px;
-  line-height: 24px;
-}
-
-.cp-permit-nested-body {
+.cp-permit-header + .cp-permit-nested-body {
   margin-top: 8px;
 }
 
