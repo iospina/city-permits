@@ -256,8 +256,8 @@ export default function ProjectCard({
         </button>
       </div>
 
-      {/* Heads the list of permits, lined up with them and with the past
-          permits' heading; in the same place when the project is closed. */}
+      {/* Heads the list of permits, lined up with their cards and with the
+          past permits' heading; in the same place when the project is closed. */}
       <p className="cp-project-count">
         <Items items={[finished ? pastCount(past.length) : permitCount(permits.length), ...dates]} strongFirst />
       </p>
