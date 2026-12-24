@@ -13,10 +13,10 @@
 //      recent issuedDate (falling back to approvedDate).
 // ---------------------------------------------------------------------------
 
-import type { JobFiling, RawPermitRow, Permit, Parcel, ParcelPoint, Project } from '../types';
-import { isPermitActive } from './permitStatus';
-import { findVenueAliasByBbl } from './venueAliases';
-import { jobNumberOf, projectFromFiling, sortProjects } from './projects';
+import type { JobFiling, RawPermitRow, Permit, Parcel, ParcelPoint, Project } from '../types/index.js';
+import { isPermitActive } from './permitStatus.js';
+import { findVenueAliasByBbl } from './venueAliases.js';
+import { jobNumberOf, projectFromFiling, sortProjects } from './projects.js';
 
 // ---- helpers ---------------------------------------------------------------
 

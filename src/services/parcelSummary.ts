@@ -31,7 +31,7 @@
 // No permits: null, and no card.
 // ---------------------------------------------------------------------------
 
-import type { Parcel, Permit, Project } from '../types/index.js';
+import type { JobFiling, Parcel, Permit, Project } from '../types/index.js';
 import { isPermitActive } from './permitStatus.js';
 import { jobNumberOf } from './projects.js';
 
@@ -116,15 +116,54 @@ function unique<T>(xs: T[]): T[] {
   return [...new Set(xs)];
 }
 
+/** The most recently issued permit; undefined when none has a date. */
+function latestIssued(permits: Permit[]): Permit | undefined {
+  return permits
+    .filter((p) => day(p.issuedDate))
+    .sort((a, b) => day(b.issuedDate).localeCompare(day(a.issuedDate)))[0];
+}
+
+/** Work types that read badly before "permit" as DOB writes them. */
+const PERMIT_NAME: Record<string, string> = { Sprinklers: 'Sprinkler', 'Earth Work': 'Earthwork' };
+
+const shortMonthYear = (d: string) => `${MONTHS[Number(d.slice(5, 7)) - 1].slice(0, 3)} ${d.slice(0, 4)}`;
+
+/**
+ * What a parcel with nothing active has, for the page title and the shared
+ * image (story 31):
+ *   "Boiler equipment permit, signed off Jan 2026", "Plumbing permit, expired Mar 2026"
+ *   "Past permits, latest for plumbing"
+ * Never a number: permits older than the table's 2 years load after the page.
+ * The sign-off date is the initial filing's, so only its own permits get one.
+ */
+export function describePastPermits(permits: Permit[], filings: JobFiling[] = []): string {
+  const last = latestIssued(permits) ?? permits[0];
+  if (!last) return 'No active permits';
+  if (permits.length > 1) {
+    const noun = PAST_NOUN[last.workType] ?? last.workType.toLowerCase();
+    return noun ? `Past permits, latest for ${noun}` : 'Past permits';
+  }
+
+  const type = (PERMIT_NAME[last.workType] ?? last.workType).trim();
+  const what = type ? `${type.charAt(0).toUpperCase()}${type.slice(1).toLowerCase()} permit` : 'Permit';
+  if (last.permitStatus === 'Signed-off') {
+    const filing = /-I1$/.test(last.jobFilingNumber)
+      ? filings.find((f) => f.job_number === jobNumberOf(last.jobFilingNumber))
+      : undefined;
+    const signed = /^(LOC|CO) Issued$/.test(filing?.filing_status ?? '') ? day(filing!.signoff_date ?? '') : '';
+    return signed ? `${what}, signed off ${shortMonthYear(signed)}` : `${what}, signed off`;
+  }
+  const expired = day(last.expiredDate);
+  return expired ? `${what}, expired ${shortMonthYear(expired)}` : what;
+}
+
 export function summarizeParcel(parcel: Parcel, now: Date = new Date()): string | null {
   const all: Permit[] = [...parcel.activePermits, ...parcel.permitHistory];
   if (all.length === 0) return null;
   const active = all.filter((p) => isPermitActive(p.permitStatus, p.expiredDate, now));
 
   if (active.length === 0) {
-    const last = [...all]
-      .filter((p) => day(p.issuedDate))
-      .sort((a, b) => day(b.issuedDate).localeCompare(day(a.issuedDate)))[0];
+    const last = latestIssued(all);
     const ran = last && day(last.expiredDate);
     if (!last || !ran) return null;
     const noun = PAST_NOUN[last.workType] ?? last.workType.toLowerCase();

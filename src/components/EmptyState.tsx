@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
 // EmptyState.tsx
-// Shown inside "What's Being Built Here" when a parcel has no active permits.
+// Shown inside "What's Being Built Here" when a parcel has no permits at all.
+// With only past permits, the sheet starts with them instead (story 31).
 // Figma: plain text only — no icon.
 // ---------------------------------------------------------------------------
 

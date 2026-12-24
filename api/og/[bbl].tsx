@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // /api/og/[bbl]
 // Per-parcel Open Graph image. Returns a 1200×630 PNG with the parcel's
-// address, borough, active permit count, venue alias name (when applicable),
+// address, borough, active permit count (or its past permits), venue alias name (when applicable),
 // and a Mapbox static map of the parcel's actual location.
 //
 // Runs in the Edge runtime via @vercel/og — fast cold starts and global
@@ -18,7 +18,11 @@
 
 import { ImageResponse } from '@vercel/og';
 import { neon } from '@neondatabase/serverless';
+import { withFilings } from '../../lib/jobFilings.js';
 import { nycToday } from '../../lib/nycDate.js';
+import { lookupParcelRows } from '../../lib/parcelData.js';
+import { groupRowsIntoParcels } from '../../src/services/parcelGrouping.js';
+import { describePastPermits } from '../../src/services/parcelSummary.js';
 import { findVenueAliasByBbl } from '../../src/services/venueAliases.js';
 import {
   formatStreetAddress,
@@ -162,6 +166,32 @@ export default async function handler(req: Request) {
     console.error('[og] db lookup failed for bbl', bbl, err);
   }
 
+  // Nothing active: say what the parcel had, in the page title's words (story
+  // 31). Same lookup as the page, so parcels whose permits are all older than
+  // the table's 2 years, read live from DOB, get their address too.
+  let pastText = '';
+  if (permitCount === 0) {
+    try {
+      const found = await lookupParcelRows(bbl);
+      if (found.kind === 'active' || found.kind === 'recent' || found.kind === 'expired') {
+        const { rows } = await withFilings(found.rows, { liveForMissing: found.kind === 'expired' });
+        const parcel = groupRowsIntoParcels(rows)[0];
+        if (parcel) {
+          permitCount = parcel.activePermits.length;
+          if (permitCount === 0) pastText = describePastPermits(parcel.permitHistory, parcel.pastFilings);
+          address ||= formatStreetAddress(parcel.displayAddress);
+          borough ||= parcel.borough ? formatBorough(parcel.borough) : '';
+          if (lat === null && parcel.latitude && parcel.longitude) {
+            lat = parcel.latitude;
+            lng = parcel.longitude;
+          }
+        }
+      }
+    } catch (err) {
+      console.error('[og] past permits lookup failed for bbl', bbl, err);
+    }
+  }
+
   const alias = findVenueAliasByBbl(bbl);
   const venueName = alias ? alias.name : null;
 
@@ -194,8 +224,9 @@ export default async function handler(req: Request) {
       : borough
     : borough;
   const noun = permitCount === 1 ? 'permit' : 'permits';
-  const permitText =
-    permitCount > 0 ? `${permitCount} active ${noun}` : 'No active permits';
+  // When it takes two lines, break before the sign-off, not inside its date.
+  const pastLine = pastText.replace(/(signed off|expired) \w{3} \d{4}$/, (m) => m.replace(/ /g, '\u00a0'));
+  const permitText = permitCount > 0 ? `${permitCount} active ${noun}` : pastLine;
 
   // Headline sizing: scales down when the venue name is present (longer
   // text) so it fits comfortably in the left-half text column.
@@ -270,19 +301,22 @@ export default async function handler(req: Request) {
 
           {/* Footer: permit count pill */}
           <div style={{ display: 'flex' }}>
-            <div
-              style={{
-                background: BLUE,
-                color: 'white',
-                borderRadius: 999,
-                padding: '14px 28px',
-                fontSize: 24,
-                fontWeight: 600,
-                letterSpacing: -0.3,
-              }}
-            >
-              {permitText}
-            </div>
+            {permitText ? (
+              <div
+                style={{
+                  background: BLUE,
+                  color: 'white',
+                  borderRadius: 26,
+                  padding: '14px 28px',
+                  // Past permits say more: smaller, and two lines when needed.
+                  fontSize: pastText ? 21 : 24,
+                  fontWeight: 600,
+                  letterSpacing: -0.3,
+                }}
+              >
+                {permitText}
+              </div>
+            ) : null}
           </div>
         </div>
 

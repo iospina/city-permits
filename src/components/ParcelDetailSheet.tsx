@@ -133,6 +133,8 @@ export default function ParcelDetailSheet({
     [parcel],
   );
   const firstProject = parcel.projects?.[0];
+  /** Nothing active, but there were permits (story 31). */
+  const pastOnly = parcel.activePermits.length === 0 && parcel.permitHistory.length > 0;
   // "3 projects · 9 active permits". Permits with no filing count as permits,
   // never as a project.
   const projectTotal = permitGroups.filter((g) => g.project).length;
@@ -585,48 +587,52 @@ export default function ParcelDetailSheet({
             </div>
           )}
 
-          {/* Section 1: What's Being Built Here (open by default, collapsible) */}
-          <div className="cp-section">
-            <button
-              className="cp-section-header"
-              onClick={() => setActiveOpen((o) => !o)}
-              aria-expanded={activeOpen}
-            >
-              <span className="cp-section-title">
-                What's Being Built Here
-                {totals && <span className="cp-section-totals">{totals}</span>}
-              </span>
-              <span
-                className="material-symbols-outlined cp-chevron"
-                aria-hidden="true"
-                style={{ transform: activeOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}
+          {/* Section 1: What's Being Built Here (open by default, collapsible).
+              With only past permits it isn't shown: Permit History comes right
+              after the summary, open (story 31). */}
+          {!pastOnly && (
+            <div className="cp-section">
+              <button
+                className="cp-section-header"
+                onClick={() => setActiveOpen((o) => !o)}
+                aria-expanded={activeOpen}
               >
-                expand_more
-              </span>
-            </button>
+                <span className="cp-section-title">
+                  What's Being Built Here
+                  {totals && <span className="cp-section-totals">{totals}</span>}
+                </span>
+                <span
+                  className="material-symbols-outlined cp-chevron"
+                  aria-hidden="true"
+                  style={{ transform: activeOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}
+                >
+                  expand_more
+                </span>
+              </button>
 
-            {activeOpen && (
-              <div className="cp-section-body cp-section-animate">
-                {parcel.activePermits.length > 0 ? (
-                  permitGroups.map((group) => (
-                    <ProjectCard
-                      key={`${parcel.bbl}-${group.project?.jobNumber ?? 'other'}`}
-                      bbl={parcel.bbl}
-                      group={group}
-                      past={group.project ? pastPermits.byProject.get(group.project.jobNumber) : undefined}
-                      hasProjects={Boolean(firstProject)}
-                      onProjectExpand={inviteUnder}
-                      afterProject={inviteIfAfter}
-                      onPermitExpand={inviteUnder}
-                      afterPermit={inviteIfAfter}
-                    />
-                  ))
-                ) : (
-                  <EmptyState parcelId={parcel.parcelId} />
-                )}
-              </div>
-            )}
-          </div>
+              {activeOpen && (
+                <div className="cp-section-body cp-section-animate">
+                  {parcel.activePermits.length > 0 ? (
+                    permitGroups.map((group) => (
+                      <ProjectCard
+                        key={`${parcel.bbl}-${group.project?.jobNumber ?? 'other'}`}
+                        bbl={parcel.bbl}
+                        group={group}
+                        past={group.project ? pastPermits.byProject.get(group.project.jobNumber) : undefined}
+                        hasProjects={Boolean(firstProject)}
+                        onProjectExpand={inviteUnder}
+                        afterProject={inviteIfAfter}
+                        onPermitExpand={inviteUnder}
+                        afterPermit={inviteIfAfter}
+                      />
+                    ))
+                  ) : (
+                    <EmptyState parcelId={parcel.parcelId} />
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Section 2: Permit History, only when some project has nothing
               active (story 30): from the table's last 2 years (story 23),
@@ -638,7 +644,7 @@ export default function ParcelDetailSheet({
               key={parcel.parcelId}
               groups={pastPermits.finished}
               parcelId={parcel.parcelId}
-              pastOnly={parcel.activePermits.length === 0}
+              pastOnly={pastOnly}
               onProjectExpand={inviteUnder}
               afterProject={inviteIfAfter}
             />

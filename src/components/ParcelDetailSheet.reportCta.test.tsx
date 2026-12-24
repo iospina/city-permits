@@ -129,7 +129,7 @@ describe('Full report call to action', () => {
 
   it('also appears on a parcel with no active permits', () => {
     render(<Harness initial={EMPTY} />);
-    expect(document.body.textContent).toContain('No active construction permits');
+    expect(document.body.textContent).toContain('Permit History');
     expect(cta()).toBeTruthy();
   });
 

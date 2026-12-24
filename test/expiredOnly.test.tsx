@@ -46,9 +46,9 @@ describe('Expired-only parcel sheet', () => {
     expect(P.permitHistory.map((p) => p.workType)).toEqual(['Plumbing', 'Sign', 'General Construction']);
   });
 
-  it('says there are no active permits and shows the history, open, with status and dates', () => {
+  it('starts with the history, open, with status and dates', () => {
     render(<ParcelDetailSheet parcel={P} source="share_link" saved={false} onClose={() => {}} onBookmarkToggle={() => {}} />);
-    expect(screen.getByText(/No active construction permits at this address/)).toBeTruthy();
+    expect(screen.queryByText(/No active construction permits/)).toBeNull();
     const history = [...document.querySelectorAll('.cp-section')].find((s) => s.textContent?.includes('Permit History'))!;
     const text = history.textContent!;
     // Open by default, newest first, each with type, status tag, issue and expiry dates.
@@ -81,9 +81,9 @@ describe('Expired-only parcel sheet', () => {
 });
 
 describe('Server render of an expired-only parcel', () => {
-  it('names the address, says no active permits, and puts the history in the HTML', () => {
-    expect(buildTitle(P)).toBe('140 Stewart Ave, Brooklyn · No active permits | City Permits');
-    expect(buildDescription(P)).toMatch(/^No active construction permits; the last DOB permit here, for plumbing work, expired Mar 10, 2026\.$/);
+  it('names the address, says what it had, and puts the history in the HTML', () => {
+    expect(buildTitle(P)).toBe('140 Stewart Ave, Brooklyn · Past permits, latest for plumbing | City Permits');
+    expect(buildDescription(P)).toMatch(/^The last DOB permit here, for plumbing work, expired Mar 10, 2026\.$/);
     const html = renderParcelApp(P);
     expect(html).toContain('Permit History');
     expect(html).toContain('Plumbing');
