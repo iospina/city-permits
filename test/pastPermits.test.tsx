@@ -176,7 +176,7 @@ describe('Permit History keeps finished projects', () => {
 describe('3029770001: only past permits', () => {
   it('Permit History is open with its project as a closed card; no totals, no card event', () => {
     sheet(parcelOf('3029770001'));
-    expect(document.body.textContent).toContain('No active construction permits at this address');
+    expect(section("What's Being Built Here")).toBeUndefined();
     expect(section('Permit History')!.querySelector<HTMLElement>('.cp-section-body')!.hidden).toBe(false);
     const [card] = cards('Permit History');
     expect(text(card, '.cp-project-title')).toMatch(/^Demolition/);

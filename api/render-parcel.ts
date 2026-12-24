@@ -30,7 +30,7 @@ import { pathToFileURL } from 'node:url';
 import { getStoredSummary, isIndexable, lookupParcelRows, type ParcelLookup } from '../lib/parcelData.js';
 import { withFilings } from '../lib/jobFilings.js';
 import { describeWithProject } from '../src/services/projects.js';
-import { summarizeParcel } from '../src/services/parcelSummary.js';
+import { describePastPermits, summarizeParcel } from '../src/services/parcelSummary.js';
 import { nycToday } from '../lib/nycDate.js';
 import { getSiteUrl } from '../lib/site.js';
 import { findVenueAliasByBbl } from '../src/services/venueAliases.js';
@@ -226,13 +226,14 @@ export function buildDescription(parcel: Parcel): string {
   const history = [...parcel.permitHistory].sort(byMostRecent);
   const last = history[0];
   if (!last) return 'No active construction permits at this address.';
+  // Story 31: starts with the permit, not with what isn't there.
   const type = last.workType.trim().toLowerCase();
   const expired = formatDay(last.expiredDate);
   const issued = formatDay(permitDate(last));
-  const what = type ? `the last DOB permit here, for ${type} work,` : 'the last DOB permit here';
-  if (expired) return `No active construction permits; ${what} expired ${expired}.`;
-  if (issued) return `No active construction permits; ${what} was issued ${issued}.`;
-  return 'No active construction permits at this address.';
+  const what = type ? `The last DOB permit here, for ${type} work,` : 'The last DOB permit here';
+  if (expired) return `${what} expired ${expired}.`;
+  if (issued) return `${what} was issued ${issued}.`;
+  return type ? `Past DOB permits here, the last one for ${type} work.` : 'Past DOB permits here.';
 }
 
 export function buildTitle(parcel: Parcel): string {
@@ -241,7 +242,7 @@ export function buildTitle(parcel: Parcel): string {
   const place = borough ? `${addr}, ${borough}` : addr;
   const n = parcel.activePermits.length;
   const count =
-    n === 0 ? 'No active permits' : `${n} active ${n === 1 ? 'permit' : 'permits'}`;
+    n === 0 ? describePastPermits(parcel.permitHistory, parcel.pastFilings) : `${n} active ${n === 1 ? 'permit' : 'permits'}`;
   return `${place} · ${count} | City Permits`;
 }
 
