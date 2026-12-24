@@ -21,9 +21,9 @@
 
 import { Fragment, useState, type ReactNode } from 'react';
 import type { Permit, Project } from '../types';
-import { cardDescription, pastDates, type PermitGroup } from '../services/projects';
+import { cardDescription, type PermitGroup } from '../services/projects';
 import { track, AnalyticsEvents } from '../services/analytics';
-import { ChevronButton, NestedPermitCard, expiresText, trackPermitOpened } from './PermitCard';
+import { ChevronButton, NestedPermitCard, trackPermitOpened } from './PermitCard';
 
 /** Ignacio's icons, on Material's 24px grid (story 29). */
 function WreckingBall() {
@@ -73,14 +73,14 @@ function ProjectIcon({ project }: { project: Project }) {
 }
 
 /** "a · b · c", breaking only between items, never inside "497,823 sq ft". */
-function Items({ items, strongFirst = false }: { items: string[]; strongFirst?: boolean }) {
+function Items({ items }: { items: string[] }) {
   return (
     <>
       {items.map((item, i) => (
         <Fragment key={item}>
           {i > 0 && ' '}
           <span className="cp-project-item">
-            {strongFirst && i === 0 ? <strong>{item}</strong> : item}
+            {item}
             {i < items.length - 1 && ' ·'}
           </span>
         </Fragment>
@@ -94,7 +94,10 @@ export function permitCount(n: number): string {
   return `${n.toLocaleString('en-US')} active ${n === 1 ? 'permit' : 'permits'}`;
 }
 
-/** The headings inside a card: "3 Active Permits", "1 Past Permit". */
+/**
+ * The headings inside a card: "3 Active Permits", "1 Past Permit". Only the
+ * count: a permit's dates are in its own card.
+ */
 function heading(n: number, kind: 'Active' | 'Past'): string {
   return `${n.toLocaleString('en-US')} ${kind} ${n === 1 ? 'Permit' : 'Permits'}`;
 }
@@ -166,7 +169,7 @@ function PastPermits({
     <div className="cp-past">
       <div className="cp-permits-header cp-card-toggle">
         <p className="cp-project-count cp-past-title">
-          <Items items={[label, ...(permits.length === 1 ? pastDates(permits[0]) : [])]} strongFirst />
+          <strong>{label}</strong>
         </p>
         <ChevronButton open={open} label={`${open ? 'Hide' : 'Show'} ${label} for ${headingCase(project.title)}`} onClick={toggle} />
       </div>
@@ -214,11 +217,6 @@ export default function ProjectCard({
   const description = project ? cardDescription(project, [...permits.map((p) => p.permit), ...past]) : '';
   const count = finished ? heading(past.length, 'Past') : heading(permits.length, 'Active');
   const only = permits.length === 1;
-  const dates = only
-    ? [expiresText(permits[0].permit)].filter(Boolean)
-    : finished && past.length === 1
-      ? pastDates(past[0])
-      : [];
   const toggle = () => {
     setOpen(!open);
     if (open) return;
@@ -255,7 +253,7 @@ export default function ProjectCard({
           with the past permits' heading. */}
       <div className="cp-permits-header cp-card-toggle">
         <p className="cp-project-count">
-          <Items items={[count, ...dates]} strongFirst />
+          <strong>{count}</strong>
         </p>
         <ChevronButton open={open} label={`${open ? 'Hide' : 'Show'} ${count} for ${title}`} onClick={toggle} />
       </div>

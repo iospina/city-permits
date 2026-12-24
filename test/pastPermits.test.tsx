@@ -180,7 +180,7 @@ describe('3029770001: only past permits', () => {
     expect(section('Permit History')!.querySelector<HTMLElement>('.cp-section-body')!.hidden).toBe(false);
     const [card] = cards('Permit History');
     expect(text(card, '.cp-project-title')).toMatch(/^Demolition/);
-    expect(text(card, '.cp-project-count')).toMatch(/^1 Past Permit · /);
+    expect(text(card, '.cp-project-count')).toBe('1 Past Permit');
     expect(card.querySelector<HTMLElement>('.cp-project-body')!.hidden).toBe(true);
     // The only one: one tap from its heading to its details.
     expect(text(pastRows(card)[0], '.cp-permit-title')).toBe('Full Demolition');

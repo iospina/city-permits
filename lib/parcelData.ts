@@ -19,6 +19,7 @@
 // ---------------------------------------------------------------------------
 
 import { sql } from './db.js';
+import { withJobCost } from './dobCost.js';
 import { historyWindowStart, inHistoryWindow } from './historyWindow.js';
 import { nycToday } from './nycDate.js';
 import { isPermitActive } from '../src/services/permitStatus.js';
@@ -143,13 +144,7 @@ export async function fetchDobRowsForBbl(bbl: string, before?: string): Promise<
   if (!res.ok) throw new Error(`DOB NOW ${res.status} ${res.statusText}`);
   const rows = (await res.json()) as RawPermitRow[];
   if (!Array.isArray(rows)) throw new Error('DOB NOW returned a non-array body');
-  // DOB NOW publishes the cost as `estimated_job_costs`; our table (and the
-  // client) use `estimated_job_cost`.
-  return rows.map((r) =>
-    r.estimated_job_cost === undefined && r.estimated_job_costs !== undefined
-      ? { ...r, estimated_job_cost: r.estimated_job_costs }
-      : r,
-  );
+  return rows.map(withJobCost);
 }
 
 export async function lookupParcelRows(bbl: string): Promise<ParcelLookup> {

@@ -83,9 +83,9 @@ describe('project card (story 29)', () => {
     expect(text(document.body, '.cp-section-totals')).toBe('3 projects · 9 active permits');
     expect(summaryOf(cards())).toEqual([
       ['New Building', 'building', '6 Active Permits'],
-      ['Sidewalk Shed', 'site', '1 Active Permit · Expires Mar 7, 2027'],
-      ['Construction Fence', 'site', '1 Active Permit · Expires May 18, 2027'],
-      ['Other Permits', null, '1 Active Permit · Expires Feb 16, 2027'],
+      ['Sidewalk Shed', 'site', '1 Active Permit'],
+      ['Construction Fence', 'site', '1 Active Permit'],
+      ['Other Permits', null, '1 Active Permit'],
     ]);
     expect(text(cards()[3], '.cp-project-description')).toBe("Their project filing isn't in DOB's public data.");
   });
@@ -112,7 +112,7 @@ describe('project card (story 29)', () => {
   it('a single permit opens whole from its heading, with no title or chevron of its own', () => {
     sheet(parcelOf('3054840001'));
     const shed = cards()[1];
-    expect(text(shed, '.cp-project-count')).toBe('1 Active Permit · Expires Mar 7, 2027');
+    expect(text(shed, '.cp-project-count')).toBe('1 Active Permit');
     expect(toggle(shed).getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(toggle(shed));
     const [permit] = nested(shed);
@@ -252,7 +252,7 @@ describe('project card (story 29)', () => {
     sheet(parcelOf('1006740001'));
     expect(summaryOf(cards())).toEqual([
       ['Alteration', 'alteration', '4 Active Permits'],
-      ['Curb Cut', 'alteration', '1 Active Permit · Expires Dec 31, 2026'],
+      ['Curb Cut', 'alteration', '1 Active Permit'],
     ]);
     expect(text(cards()[0], '.cp-project-description')).toMatch(/^Removal of existing gas-fired rooftop units/);
     expect(text(cards()[0], '.cp-project-facts')).toBeNull();
@@ -301,7 +301,7 @@ describe('project card (story 29)', () => {
     sheet(p);
     expect(p.projects).toBeUndefined();
     expect(text(document.body, '.cp-section-totals')).toBe('1 active permit');
-    expect(summaryOf(cards())).toEqual([['Active Permits', null, expect.stringMatching(/^1 Active Permit · Expires /)]]);
+    expect(summaryOf(cards())).toEqual([['Active Permits', null, '1 Active Permit']]);
     expect(nested(cards()[0]).length).toBe(1);
     expect(vi.mocked(track).mock.calls.some(([n]) => n === AnalyticsEvents.PROJECT_CARD_SHOWN)).toBe(false);
   });
