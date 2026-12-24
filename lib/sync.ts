@@ -101,6 +101,8 @@ interface DobNowRow {
   expired_date?: string;
   latitude?: string;
   longitude?: string;
+  /** The contractor's company (story 32). */
+  applicant_business_name?: string;
 }
 
 const COLUMNS = [
@@ -110,6 +112,7 @@ const COLUMNS = [
   'work_permit', 'work_permit_type', 'permit_status', 'filing_reason',
   'work_type', 'work_on_floor', 'job_description', 'estimated_job_cost',
   'approved_date', 'issued_date', 'expired_date', 'latitude', 'longitude',
+  'applicant_business_name',
 ] as const;
 
 export async function runSync(options: SyncOptions = {}): Promise<SyncResult> {
@@ -258,6 +261,7 @@ function summaryRow(r: DobNowRow): SummaryRow {
     expired_date: r.expired_date,
     work_permit: r.work_permit,
     tracking_number: r.tracking_number,
+    sequence_number: r.sequence_number,
   };
 }
 
@@ -298,6 +302,8 @@ async function fetchIntoStaging(
     try {
       await setup.query('DROP TABLE IF EXISTS permits_staging');
       await setup.query('CREATE TABLE permits_staging (LIKE permits INCLUDING ALL)');
+      // For live tables from before story 32.
+      await setup.query('ALTER TABLE permits_staging ADD COLUMN IF NOT EXISTS applicant_business_name TEXT');
     } finally {
       setup.release();
     }

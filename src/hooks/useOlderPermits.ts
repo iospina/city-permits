@@ -23,14 +23,14 @@ export function needsOlderPermits(parcel: Parcel, now: Date = new Date()): boole
   return parcel.permitHistory.some((p) => inHistoryWindow(p.issuedDate, today));
 }
 
-const permitKey = (p: Permit) => `${p.workPermit}|${p.trackingNumber}|${p.issuedDate}|${p.expiredDate}`;
-
-/** Older permits not already on the sheet, most recent first. */
-export function olderPermitsFrom(rows: RawPermitRow[], parcel: Parcel): Permit[] {
+/**
+ * Older permits, most recent first. Some are earlier periods of permits
+ * already on the sheet, which merges them (story 32).
+ */
+export function olderPermitsFrom(rows: RawPermitRow[]): Permit[] {
   const fetched = groupRowsIntoParcels(rows)[0];
   if (!fetched) return [];
-  const shown = new Set([...parcel.activePermits, ...parcel.permitHistory].map(permitKey));
-  return [...fetched.activePermits, ...fetched.permitHistory].filter((p) => !shown.has(permitKey(p)));
+  return [...fetched.activePermits, ...fetched.permitHistory];
 }
 
 export interface OlderPermits {
@@ -52,7 +52,7 @@ export function useOlderPermits(parcel: Parcel): OlderPermits {
       .then((rows) => {
         if (cancelled) return;
         const filings = rows.map((r) => r.job_filing).filter((f): f is JobFiling => Boolean(f));
-        setOlder({ bbl: parcel.bbl, permits: olderPermitsFrom(rows, parcel), filings });
+        setOlder({ bbl: parcel.bbl, permits: olderPermitsFrom(rows), filings });
       })
       .catch((err) => console.warn('[useOlderPermits]', err));
     return () => {

@@ -83,7 +83,9 @@ export async function getDbRowsForBbl(bbl: string): Promise<RawPermitRow[]> {
       work_permit, work_permit_type, permit_status, filing_reason,
       work_type, work_on_floor, job_description, estimated_job_cost,
       approved_date, issued_date, expired_date, latitude, longitude,
-      synced_at::text AS synced_at
+      synced_at::text AS synced_at,
+      -- Through jsonb: the column arrives with the first sync that has it.
+      to_jsonb(permits) ->> 'applicant_business_name' AS applicant_business_name
     FROM permits
     WHERE bbl = ${bbl}
     -- Most recent first, as DOB returns them. The sync loads pages in

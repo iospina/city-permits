@@ -21,7 +21,7 @@
 
 import { Fragment, useState, type ReactNode } from 'react';
 import type { Permit, Project } from '../types';
-import { cardDescription, type PermitGroup } from '../services/projects';
+import { cardDescription, permitSignOff, type PermitGroup } from '../services/projects';
 import { track, AnalyticsEvents } from '../services/analytics';
 import { ChevronButton, NestedPermitCard, trackPermitOpened } from './PermitCard';
 
@@ -74,18 +74,38 @@ function ProjectIcon({ project }: { project: Project }) {
 
 /** "a · b · c", breaking only between items, never inside "497,823 sq ft". */
 function Items({ items }: { items: string[] }) {
+  return items.map((item, i) => (
+    <Fragment key={item}>
+      {i > 0 && ' '}
+      <span className="cp-project-item">
+        {item}
+        {i < items.length - 1 && ' ·'}
+      </span>
+    </Fragment>
+  ));
+}
+
+/**
+ * Its cost, date and status, each under its key (story 32). Permits have
+ * their keys in rows instead, so the two levels don't look alike.
+ */
+function ProjectFields({ project }: { project: Project }) {
+  if (!project.cost && !project.stage.length) return null;
   return (
-    <>
-      {items.map((item, i) => (
-        <Fragment key={item}>
-          {i > 0 && ' '}
-          <span className="cp-project-item">
-            {item}
-            {i < items.length - 1 && ' ·'}
-          </span>
-        </Fragment>
+    <dl className="cp-project-fields">
+      {project.cost > 0 && (
+        <div>
+          <dt>Estimated Cost</dt>
+          <dd className="cp-project-cost">${project.cost.toLocaleString('en-US')}</dd>
+        </div>
+      )}
+      {project.stage.map(([key, value]) => (
+        <div key={key} className={key === 'Status' ? 'cp-project-status' : undefined}>
+          <dt>{key}</dt>
+          <dd>{value}</dd>
+        </div>
       ))}
-    </>
+    </dl>
   );
 }
 
@@ -120,14 +140,11 @@ function PastList({
   bbl,
   permits,
   project,
-  description,
   detailsInHtml,
 }: {
   bbl: string;
   permits: Permit[];
   project: Project | null;
-  /** The one on the project's card. */
-  description: string;
   detailsInHtml?: boolean;
 }) {
   return (
@@ -139,7 +156,7 @@ function PastList({
           bbl={bbl}
           only={permits.length === 1}
           projectTitle={project?.title}
-          projectDescription={description}
+          signedOff={permitSignOff(p, project?.signedOff ?? '')}
           detailsInHtml={detailsInHtml}
         />
       ))}
@@ -151,12 +168,10 @@ function PastList({
 function PastPermits({
   bbl,
   project,
-  description,
   permits,
 }: {
   bbl: string;
   project: Project;
-  description: string;
   permits: Permit[];
 }) {
   const [open, setOpen] = useState(false);
@@ -174,7 +189,7 @@ function PastPermits({
         <ChevronButton open={open} label={`${open ? 'Hide' : 'Show'} ${label} for ${headingCase(project.title)}`} onClick={toggle} />
       </div>
       <div className="cp-past-list" hidden={!open}>
-        <PastList bbl={bbl} permits={permits} project={project} description={description} />
+        <PastList bbl={bbl} permits={permits} project={project} />
       </div>
     </div>
   );
@@ -235,19 +250,16 @@ export default function ProjectCard({
           {!project && (
             <p className="cp-project-description">Their project filing isn't in DOB's public data.</p>
           )}
+          {/* What it is, how big it is, where it stands (story 32). */}
+          {description && <p className="cp-project-description">{description}</p>}
           {project && project.facts.length > 0 && (
             <p className="cp-project-facts">
               <Items items={project.facts} />
             </p>
           )}
-          {description && <p className="cp-project-description">{description}</p>}
-          {project && project.stage.length > 0 && (
-            <p className="cp-project-stage">
-              <Items items={project.stage} />
-            </p>
-          )}
         </div>
       </div>
+      {project && <ProjectFields project={project} />}
 
       {/* Heads the list of permits and opens it, lined up with their cards and
           with the past permits' heading. */}
@@ -265,7 +277,6 @@ export default function ProjectCard({
               permit={permit}
               bbl={bbl}
               projectTitle={project?.title}
-              projectDescription={description}
               only={only}
               onExpand={() => onPermitExpand?.(index)}
             />
@@ -274,12 +285,12 @@ export default function ProjectCard({
         ))}
         {!finished && project && afterProject?.(project.jobNumber)}
         {finished && (
-          <PastList bbl={bbl} permits={past} project={project} description={description} detailsInHtml={detailsInHtml} />
+          <PastList bbl={bbl} permits={past} project={project} detailsInHtml={detailsInHtml} />
         )}
         {finished && project && afterProject?.(project.jobNumber)}
       </div>
       {!finished && project && past.length > 0 && (
-        <PastPermits bbl={bbl} project={project} description={description} permits={past} />
+        <PastPermits bbl={bbl} project={project} permits={past} />
       )}
     </div>
   );

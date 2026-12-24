@@ -1334,11 +1334,39 @@ ul {
   white-space: nowrap;
 }
 
-.cp-project-stage {
-  margin: 4px 0 0;
+/* Cost, date and status, each under its key. The columns are at the same
+   place on every card, so without a cost the date moves to the first one and
+   the status stays put. A very large cost widens its own card's. */
+.cp-project-fields {
+  display: grid;
+  grid-template-columns: minmax(92px, auto) minmax(66px, auto) 1fr;
+  column-gap: 14px;
+  margin: 0;
+  padding: 12px 12px 4px 0;
+}
+
+.cp-project-status {
+  grid-column: 3;
+}
+
+.cp-project-fields dt {
   font-size: 13px;
   line-height: 1.4;
   color: var(--cp-text-2);
+  white-space: nowrap;
+}
+
+.cp-project-fields dd {
+  margin: 0;
+  /* "Expired, / not signed off", not a lone "off". */
+  text-wrap: balance;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--cp-text);
+}
+
+.cp-project-fields .cp-project-cost {
+  color: var(--cp-money);
 }
 
 .cp-project-count strong {
@@ -1457,6 +1485,12 @@ ul {
   line-height: 24px;
 }
 
+/* The day it was signed off, next to its tag. */
+.cp-permit-signed-date {
+  margin-left: 8px;
+  white-space: nowrap;
+}
+
 /* Status tag in the Work Status row (story 21). */
 .cp-permit-value .cp-permit-badge {
   display: inline-block;
@@ -1558,7 +1592,7 @@ ul {
 }
 
 .cp-permit-value {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--cp-text);
   text-align: right;
 }
@@ -1569,38 +1603,10 @@ ul {
   color: var(--cp-danger);
 }
 
-/* An estimated cost, when there is one. */
-.cp-permit-value--cost {
+/* A project's estimated cost, when DOB has one. */
+.cp-project-cost {
   font-weight: 700;
   color: var(--cp-money);
-}
-
-/* The value stays at the right while it fits beside its label in one line; if
-   not, it takes the next line whole, from the left, like the job description. */
-.cp-permit-field--wrap {
-  flex-wrap: wrap;
-}
-
-.cp-permit-field--wrap .cp-permit-value {
-  text-align: left;
-  line-height: 1.5;
-  word-break: break-word;
-}
-
-/* Column layout for job description */
-.cp-permit-field--column {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 4px 0;
-}
-
-.cp-permit-description-text {
-  font-size: 13px;
-  color: var(--cp-text);
-  line-height: 1.5;
-  white-space: normal;
-  word-break: break-word;
 }
 
 .cp-permit-details {

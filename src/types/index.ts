@@ -20,6 +20,14 @@ export interface Permit {
   issuedDate: string;
   expiredDate: string;
   isActive: boolean;
+  /** The company doing the work, as DOB writes it. */
+  contractor?: string;
+  /** Every kind of work on its rows, set by mergeRenewals; workType is the permit's own. */
+  workTypes?: string[];
+  /** Story 32, set by mergeRenewals: how many times it was renewed. */
+  renewals?: number;
+  /** When it was first issued; unset while its first period isn't loaded. */
+  firstIssued?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -114,6 +122,8 @@ export interface RawPermitRow {
   work_on_floor: string;
   job_description: string;
   estimated_job_cost: string;
+  /** The contractor's company; empty on rows from before the sync that stores it. */
+  applicant_business_name?: string;
   /** DOB's own name for the cost, on rows read live. */
   estimated_job_costs?: string;
   approved_date: string;
@@ -152,6 +162,12 @@ export interface JobFiling {
   /** Earliest across all of the job's filings, not only the initial one. */
   first_permit_date: string | null;
   signoff_date: string | null;
+  /**
+   * What the job costs, from its filings (jobCost in lib/jobFilings.ts); null
+   * when DOB has no usable amount. Unset on rows from before the first sync
+   * that stores it.
+   */
+  cost?: string | null;
 }
 
 export type ProjectKind = 'new_building' | 'new_building_existing' | 'alteration' | 'demolition';
@@ -171,8 +187,12 @@ export interface Project {
   /** "27 stories", "285 ft", "560 apartments", "497,823 sq ft". */
   facts: string[];
   description: string;
-  /** "Filed Aug 2025", "Approved Jul 2026", "First permit Jul 2026". */
-  stage: string[];
+  /** Key and value: ["Approved", "Jul 2026"], ["Status", "Permits active"]. */
+  stage: Array<[string, string]>;
+  /** Whole dollars; 0 when DOB has none. */
+  cost: number;
+  /** Day the initial filing was signed off, or '': shown on its permits. */
+  signedOff: string;
   /** For the page description: "27-story new building with 560 apartments." */
   sentence: string;
   filedDate: string;

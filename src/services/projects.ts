@@ -6,12 +6,12 @@
 //
 //   Type, size and stage: the job's initial filing (I1). Later filings (S, Z)
 //     are per work type and never set the project's stage.
-//   First permit: the earliest one across all of the job's filings. New
-//     buildings often get theirs under another filing (foundation, fence), so
-//     the I1's own date would be late or missing.
+//   Where it stands (story 32): when it was approved, or filed, and one
+//     status. Permit dates and sign-off dates are in the permits' cards.
 //   Title of an alteration: its permits' work type when they share one
 //     ("Curb cut"), or the shed, fence or scaffold it is only for.
-//   Never used: cost (0 on many filings) and owner.
+//   Cost: the job's, not a permit's (jobCost in lib/jobFilings.ts).
+//   Never used: owner.
 // ---------------------------------------------------------------------------
 
 import type { JobFiling, Permit, Project, ProjectKind } from '../types/index.js';
@@ -48,8 +48,8 @@ export const STATUS_TEXT: Readonly<Record<string, string | null>> = {
   Approved: null,
   'PAA Approved': null,
 
-  // The parcel still has active permits, so only part of the job is done.
-  'LOC Issued': 'Part of the work signed off',
+  // Its permits' cards say it, with the date.
+  'LOC Issued': null,
   'QA Review for LOC': 'Sign-off under DOB review',
   'Inspection Complete': 'Inspection complete',
   'CO Issued': 'Certificate of occupancy issued',
@@ -204,13 +204,13 @@ function alterationTitle(workTypes: string[]): string {
 
 /**
  * The project a filing describes, or null for a job type that builds nothing.
- * workTypes: those of the job's active permits. allSignedOff: nothing is
- * active and every permit is signed off (story 30).
+ * workTypes: those of the job's active permits, or past ones when none is.
+ * state: permitsState of the same permits.
  */
 export function projectFromFiling(
   f: JobFiling,
   workTypes: string[] = [],
-  { allSignedOff = false }: { allSignedOff?: boolean } = {},
+  state = '',
 ): Project | null {
   const kind = KIND[squash(f.job_type ?? '')];
   if (!kind) return null;
@@ -244,8 +244,11 @@ export function projectFromFiling(
     if (stories && wasStories && stories !== wasStories) {
       facts.push(`From ${wasStories} to ${count(stories, 'story', 'stories')}`);
     }
-    if (units && wasUnits && units !== wasUnits) {
-      facts.push(`From ${wasUnits.toLocaleString('en-US')} to ${count(units, one, many)}`);
+    // Filers leave 0 on plain alterations that touch no homes; only one that
+    // changes the certificate of occupancy can really go from none to some.
+    const homes = wasUnits ?? (squash(f.job_type ?? '') === 'Alteration CO' && f.existing_units?.trim() === '0' ? 0 : null);
+    if (units && homes !== null && units !== homes) {
+      facts.push(`From ${homes.toLocaleString('en-US')} to ${count(units, one, many)}`);
     }
     sentence = 'Alteration.';
   }
@@ -258,32 +261,50 @@ export function projectFromFiling(
     siteOnly: workTypes.length > 0 && workTypes.every((t) => t in SITE_NOUN),
     facts,
     description,
-    stage: stageOf(f, allSignedOff),
+    stage: stageOf(f, state),
+    signedOff: signOffOf(f),
+    cost: Math.round(positive(f.cost) ?? 0),
     sentence,
     filedDate: isDay(f.filing_date) ? f.filing_date.slice(0, 10) : '',
   };
 }
 
-/** "Filed Aug 2025", "Approved Jul 2026", "First permit Jul 2026", in date order. */
-function stageOf(f: JobFiling, allSignedOff: boolean): string[] {
-  const dated = (
-    [
-      ['Filed', f.filing_date],
-      ['Approved', f.approved_date],
-      ['First permit', f.first_permit_date],
-    ] as Array<[string, string | null]>
-  )
-    .filter((d): d is [string, string] => isDay(d[1]))
-    .sort((a, b) => a[1].slice(0, 10).localeCompare(b[1].slice(0, 10)))
-    .map(([label, d]) => `${label} ${monthYear(d)}`);
+/** The day DOB signed the initial filing off, or ''. */
+export function signOffOf(f: JobFiling | undefined): string {
+  return /^(LOC|CO) Issued$/.test(squash(f?.filing_status ?? '')) && isDay(f!.signoff_date) ? f!.signoff_date.slice(0, 10) : '';
+}
 
+/**
+ * The day a permit was signed off, or ''. The date is the initial filing's
+ * (signOffOf), so only that filing's permits get one.
+ */
+export function permitSignOff(permit: Permit, filingSignedOff: string): string {
+  return permit.permitStatus === 'Signed-off' && /-I1$/.test(permit.jobFilingNumber) ? filingSignedOff : '';
+}
+
+/** Where a project's permits stand, for its status line. */
+export function permitsState(permits: Permit[]): string {
+  const one = permits.length === 1;
+  const active = permits.filter((p) => p.isActive).length;
+  if (active) return active === 1 ? 'Permit active' : 'Permits active';
+  const signed = permits.filter((p) => p.permitStatus === 'Signed-off').length;
+  if (!permits.length) return '';
+  if (signed === permits.length) return one ? 'Permit signed off' : 'All permits signed off';
+  if (signed) return 'Partly signed off';
+  return 'Expired, not signed off';
+}
+
+/** When it was approved (filed, before that), then one status. */
+function stageOf(f: JobFiling, state: string): Array<[string, string]> {
+  const date: [string, string] = isDay(f.approved_date)
+    ? ['Approved', monthYear(f.approved_date)]
+    : ['Filed', isDay(f.filing_date) ? monthYear(f.filing_date) : ''];
   const status = squash(f.filing_status ?? '');
-  // DOB's letter covers one filing, so it's only "part of the work" while
-  // some permit isn't signed off.
-  const text = status === 'LOC Issued' && allSignedOff ? 'Signed off' : (STATUS_TEXT[status] ?? null);
-  if (!text) return dated;
-  const signed = (status === 'LOC Issued' || status === 'CO Issued') && isDay(f.signoff_date);
-  return [...dated, signed ? `${text} ${monthYear(f.signoff_date!)}` : text];
+  // The whole job's status, when it says more than its permits do.
+  const text = STATUS_TEXT[status] ?? null;
+  const own = text && status === 'CO Issued' && isDay(f.signoff_date) ? `${text} ${monthYear(f.signoff_date)}` : text;
+  const rows: Array<[string, string]> = [date, ['Status', own ?? state]];
+  return rows.filter(([, value]) => value);
 }
 
 /**
@@ -316,6 +337,84 @@ export function groupPermitsByProject(permits: Permit[], projects: Project[] = [
     (groups.get(jobNumberOf(permit.jobFilingNumber)) ?? other).permits.push({ permit, index });
   });
   return [...groups.values(), other].filter((g) => g.permits.length > 0);
+}
+
+// ---- Renewals (story 32) -------------------------------------------------------
+
+/** The kind of work each permit number ending stands for, in DOB's words. */
+const SUFFIX_TYPE: Readonly<Record<string, string>> = {
+  AN: 'Antenna', BE: 'Boiler Equipment', CC: 'Curb Cut', EA: 'Earth Work', FD: 'Full Demolition', FN: 'Construction Fence',
+  FO: 'Foundation', GC: 'General Construction', GR: 'Green Roof', MS: 'Mechanical Systems', PL: 'Plumbing',
+  PM: 'Protection and Mechanical Methods', PMM: 'Protection and Mechanical Methods', SC: 'Suspended Scaffold',
+  SD: 'Standpipe', SE: 'Support of Excavation', SF: 'Supported Scaffold', SG: 'Sign', SH: 'Sidewalk Shed', SL: 'Solar',
+  SP: 'Sprinklers', ST: 'Structural',
+};
+
+/**
+ * The permit's own kind of work. A filing for plumbing and sprinklers has a
+ * -PL and an -SP permit, and DOB lists both kinds under each: the number says
+ * which one it is.
+ */
+function ownType(workPermit: string, types: string[]): string {
+  for (const code of workPermit.split('-').slice(2)) {
+    const type = SUFFIX_TYPE[code.trim().toUpperCase()];
+    if (type && types.includes(type)) return type;
+  }
+  return types[0] ?? '';
+}
+
+/** The kinds of work it covers, its own first: all only when one permit is for the lot (-GC-CX, -FO-EA). */
+export function covers(p: Permit): string[] {
+  const others = (p.workTypes ?? []).filter((t) => t !== p.workType);
+  return /-(CX|FO-EA)$/i.test(p.workPermit ?? '') ? [p.workType, ...others] : [p.workType];
+}
+
+/** What a permit's card is called: "Plumbing", "Foundation and Earth Work". */
+export function permitName(p: Permit): string {
+  const kinds = covers(p);
+  if (kinds.length === 1) return p.workType || p.workPermitText || 'Permit';
+  return `${kinds.slice(0, -1).join(', ')} and ${kinds.at(-1)}`;
+}
+
+/** Every kind of work its filing lists: what a project's title goes by. */
+export const filedTypes = (permits: Permit[]): string[] => permits.flatMap((p) => p.workTypes ?? [p.workType]);
+
+/**
+ * One permit per permit number. DOB has a row per kind of work, and adds them
+ * again each time a permit is renewed, under the same number. Each permit
+ * keeps the dates, status and contractor of its latest period (an active one
+ * before any other), in the place of its first row.
+ *
+ * renewals comes from DOB's sequence number, since some rows are missing;
+ * firstIssued only from the first period, so it never passes off a renewal as
+ * the start. Safe to run again on its own result with more rows.
+ */
+export function mergeRenewals(permits: Permit[]): Permit[] {
+  const groups = new Map<string, Permit[]>();
+  for (const p of permits) {
+    const key = p.workPermit || `${p.trackingNumber}|${p.issuedDate}|${p.workType}`;
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+  const seq = (p: Permit) => p.sequenceNumber || 0;
+  return [...groups.values()].map((periods) => {
+    const latest = periods.reduce((a, b) => {
+      const later =
+        Number(b.isActive) - Number(a.isActive) ||
+        seq(b) - seq(a) ||
+        (b.issuedDate || '').localeCompare(a.issuedDate || '') ||
+        (b.expiredDate || '').localeCompare(a.expiredDate || '');
+      return later > 0 ? b : a;
+    });
+    const renewals = Math.max(...periods.map((p) => p.renewals ?? Math.max(seq(p) - 1, 0)));
+    const first = periods
+      .flatMap((p) => [p.firstIssued, seq(p) === 1 ? p.issuedDate : ''])
+      .filter((d): d is string => isDay(d))
+      .sort()[0];
+    const workTypes = [
+      ...new Set(periods.filter((p) => seq(p) === seq(latest)).flatMap((p) => p.workTypes ?? [p.workType])),
+    ].filter(Boolean);
+    return { ...latest, workType: ownType(latest.workPermit, workTypes), workTypes, renewals, ...(first ? { firstIssued: first } : {}) };
+  });
 }
 
 // ---- Past permits (story 30) --------------------------------------------------
@@ -364,9 +463,11 @@ export function groupPastPermits(
   for (const [job, permits] of byJob) {
     const filing = filed.get(job);
     const project = filing
-      ? projectFromFiling(filing, permits.map((p) => p.workType), {
-          allSignedOff: permits.every((p) => p.permitStatus === 'Signed-off'),
-        })
+      ? projectFromFiling(
+          filing,
+          filedTypes(permits),
+          permitsState(permits),
+        )
       : null;
     if (project) finished.push({ project, permits });
     else other.push(...permits);

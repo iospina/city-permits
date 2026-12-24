@@ -38,7 +38,7 @@ const COLUMNS = [
   'job_number', 'filing_status', 'job_type', 'building_type',
   'existing_stories', 'proposed_stories', 'proposed_height',
   'existing_units', 'proposed_units', 'floor_area', 'job_description',
-  'filing_date', 'approved_date', 'first_permit_date', 'signoff_date',
+  'filing_date', 'approved_date', 'first_permit_date', 'signoff_date', 'cost',
 ] as const satisfies ReadonlyArray<keyof JobFiling>;
 
 export const JOB_FILINGS_DDL = `
@@ -58,8 +58,12 @@ export const JOB_FILINGS_DDL = `
     approved_date      TEXT,
     first_permit_date  TEXT,
     signoff_date       TEXT,
+    cost               TEXT,
     synced_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`;
+
+/** For tables created before the cost (December 24, 2026). */
+const ADD_COST = 'ALTER TABLE job_filings ADD COLUMN IF NOT EXISTS cost TEXT';
 
 /** A filing as DOB returns it. */
 type RawFiling = Record<string, string | undefined>;
@@ -69,7 +73,7 @@ const SELECT = [
   'existing_stories', 'proposed_no_of_stories', 'proposed_height',
   'existing_dwelling_units', 'proposed_dwelling_units',
   'total_construction_floor_area', 'job_description',
-  'filing_date', 'approved_date', 'first_permit_date', 'signoff_date',
+  'filing_date', 'approved_date', 'first_permit_date', 'signoff_date', 'initial_cost',
 ].join(',');
 
 const isInitial = (jobFilingNumber: string | undefined) => /-I1$/.test(jobFilingNumber ?? '');
@@ -91,7 +95,23 @@ function toJobFiling(r: RawFiling): JobFiling {
     approved_date: r.approved_date ?? null,
     first_permit_date: r.first_permit_date ?? null,
     signoff_date: r.signoff_date ?? null,
+    cost: jobCost(r.initial_cost, []),
   };
+}
+
+/**
+ * A job's estimated cost. DOB asks for it once per filing and copies it onto
+ * every permit under that filing, so permits are never added up. main: the
+ * initial filing's; others: those of the job's other filings with a permit.
+ * They add up unless one has no amount or two are the same, which can be the
+ * same work twice: then it is the initial filing's alone.
+ */
+export function jobCost(main: string | null | undefined, others: Array<string | null | undefined>): string | null {
+  const [first, ...rest] = [main, ...others].map((c) => Number(c) || 0);
+  if (first <= 0) return null;
+  const all = [first, ...rest];
+  const clear = all.every((c) => c > 0) && new Set(all).size === all.length;
+  return String(Math.round(clear ? all.reduce((a, b) => a + b, 0) : first));
 }
 
 function earlier(a: string | null | undefined, b: string | null | undefined): string | null {
@@ -102,14 +122,22 @@ function earlier(a: string | null | undefined, b: string | null | undefined): st
 /** One row per job out of any mix of its filings. Jobs with no I1 are left out. */
 export function collapseFilings(rows: RawFiling[]): JobFiling[] {
   const first = new Map<string, string | null>();
+  const others = new Map<string, Array<string | undefined>>();
   for (const r of rows) {
     const job = jobNumberOf(r.job_filing_number);
     first.set(job, earlier(first.get(job), r.first_permit_date));
+    if (r.first_permit_date && !isInitial(r.job_filing_number)) others.set(job, [...(others.get(job) ?? []), r.initial_cost]);
   }
   return rows
     .filter((r) => isInitial(r.job_filing_number))
-    .map(toJobFiling)
-    .map((f) => ({ ...f, first_permit_date: first.get(f.job_number) ?? null }));
+    .map((r) => {
+      const f = toJobFiling(r);
+      return {
+        ...f,
+        first_permit_date: first.get(f.job_number) ?? null,
+        cost: jobCost(r.initial_cost, others.get(f.job_number) ?? []),
+      };
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -164,13 +192,17 @@ async function eachPage(
 export async function syncJobFilings(jobs: Set<string>, fetchJson: FetchJson): Promise<JobFilingsResult> {
   const startedAt = Date.now();
   const filings = new Map<string, JobFiling>();
+  const mainCost = new Map<string, string | undefined>();
+  const otherCosts = new Map<string, Array<string | undefined>>();
   await eachPage(
     fetchJson, 'initial filings', PAGE_SIZE,
     { $select: SELECT, $where: "job_filing_number like '%-I1'" },
     (rows) => {
       for (const r of rows) {
         const job = jobNumberOf(r.job_filing_number);
-        if (jobs.has(job)) filings.set(job, toJobFiling(r));
+        if (!jobs.has(job)) continue;
+        filings.set(job, toJobFiling(r));
+        mainCost.set(job, r.initial_cost);
       }
     },
   );
@@ -178,25 +210,30 @@ export async function syncJobFilings(jobs: Set<string>, fetchJson: FetchJson): P
     throw new Error(`Incomplete filings: ${filings.size} of ${jobs.size} jobs. job_filings untouched.`);
   }
 
-  // First permits issued under the job's other filings.
+  // First permits issued under the job's other filings, and their costs.
   await eachPage(
     fetchJson, 'first permits', FIRST_PERMIT_PAGE_SIZE,
     {
-      $select: 'job_filing_number,first_permit_date',
+      $select: 'job_filing_number,first_permit_date,initial_cost',
       $where: "first_permit_date IS NOT NULL AND NOT job_filing_number like '%-I1'",
     },
     (rows) => {
       for (const r of rows) {
-        const f = filings.get(jobNumberOf(r.job_filing_number));
-        if (f) f.first_permit_date = earlier(f.first_permit_date, r.first_permit_date);
+        const job = jobNumberOf(r.job_filing_number);
+        const f = filings.get(job);
+        if (!f) continue;
+        f.first_permit_date = earlier(f.first_permit_date, r.first_permit_date);
+        otherCosts.set(job, [...(otherCosts.get(job) ?? []), r.initial_cost]);
       }
     },
   );
+  for (const [job, costs] of otherCosts) filings.get(job)!.cost = jobCost(mainCost.get(job), costs);
 
   const pool = getPool();
   const client = await pool.connect();
   try {
     await client.query(JOB_FILINGS_DDL);
+    await client.query(ADD_COST);
     await client.query('DROP TABLE IF EXISTS job_filings_staging');
     await client.query('CREATE TABLE job_filings_staging (LIKE job_filings INCLUDING ALL)');
     const all = [...filings.values()];
@@ -265,14 +302,12 @@ export async function getJobFilings(
   let found: JobFiling[];
   try {
     const rows = await sql`
-      SELECT job_number, filing_status, job_type, building_type,
-             existing_stories, proposed_stories, proposed_height,
-             existing_units, proposed_units, floor_area, job_description,
-             filing_date, approved_date, first_permit_date, signoff_date
+      SELECT *
       FROM job_filings
       WHERE job_number = ANY(${valid})
     `;
-    found = rows as JobFiling[];
+    // * and not the list: the cost column arrives with the first sync that has it.
+    found = rows.map((r) => Object.fromEntries(COLUMNS.map((c) => [c, r[c] ?? null])) as unknown as JobFiling);
   } catch (err) {
     console.warn('[jobFilings] table read failed; asking DOB:', err instanceof Error ? err.message : err);
     // Callers put active jobs first, so a very large parcel keeps its cards.

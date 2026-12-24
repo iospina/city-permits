@@ -33,7 +33,7 @@
 
 import type { JobFiling, Parcel, Permit, Project } from '../types/index.js';
 import { isPermitActive } from './permitStatus.js';
-import { jobNumberOf } from './projects.js';
+import { covers, jobNumberOf, mergeRenewals, permitSignOff, signOffOf } from './projects.js';
 
 /** Work type -> the noun used in the stage phrase. */
 const STAGE_NOUN: Record<string, string> = {
@@ -147,10 +147,8 @@ export function describePastPermits(permits: Permit[], filings: JobFiling[] = []
   const type = (PERMIT_NAME[last.workType] ?? last.workType).trim();
   const what = type ? `${type.charAt(0).toUpperCase()}${type.slice(1).toLowerCase()} permit` : 'Permit';
   if (last.permitStatus === 'Signed-off') {
-    const filing = /-I1$/.test(last.jobFilingNumber)
-      ? filings.find((f) => f.job_number === jobNumberOf(last.jobFilingNumber))
-      : undefined;
-    const signed = /^(LOC|CO) Issued$/.test(filing?.filing_status ?? '') ? day(filing!.signoff_date ?? '') : '';
+    const filing = filings.find((f) => f.job_number === jobNumberOf(last.jobFilingNumber));
+    const signed = permitSignOff(last, signOffOf(filing));
     return signed ? `${what}, signed off ${shortMonthYear(signed)}` : `${what}, signed off`;
   }
   const expired = day(last.expiredDate);
@@ -158,9 +156,15 @@ export function describePastPermits(permits: Permit[], filings: JobFiling[] = []
 }
 
 export function summarizeParcel(parcel: Parcel, now: Date = new Date()): string | null {
-  const all: Permit[] = [...parcel.activePermits, ...parcel.permitHistory];
+  // The nightly sync passes raw rows: a renewal isn't another permit.
+  const all = mergeRenewals(
+    [...parcel.activePermits, ...parcel.permitHistory].map((p) => ({
+      ...p,
+      isActive: isPermitActive(p.permitStatus, p.expiredDate, now),
+    })),
+  );
   if (all.length === 0) return null;
-  const active = all.filter((p) => isPermitActive(p.permitStatus, p.expiredDate, now));
+  const active = all.filter((p) => p.isActive);
 
   if (active.length === 0) {
     const last = latestIssued(all);
@@ -177,11 +181,13 @@ export function summarizeParcel(parcel: Parcel, now: Date = new Date()): string 
       : ` Permits run through ${monthYear(through)}.`
     : '';
 
-  if (parcel.projects?.length) return `${projectOpening(parcel.projects, active)}${runs}`;
+  // One entry per kind of work the permits cover.
+  const kinds = active.flatMap((p) => covers(p).map((workType) => ({ ...p, workType })));
+  if (parcel.projects?.length) return `${projectOpening(parcel.projects, kinds)}${runs}`;
 
-  const work = active.filter(isWork);
+  const work = kinds.filter(isWork);
   if (work.length === 0) {
-    const protection = protectionOf(active);
+    const protection = protectionOf(kinds);
     if (protection.length === 0) return runs.trim() || null;
     return `Permits here are for ${list(protection)}.${runs}`;
   }

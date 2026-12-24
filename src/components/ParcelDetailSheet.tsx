@@ -27,7 +27,7 @@ import { isInternalDevice } from '../services/internalOptOut';
 import { findVenueAliasByBbl } from '../services/venueAliases';
 import { formatStreetAddress, formatBorough } from '../utils/formatters';
 import { summarizeParcel, summaryParts } from '../services/parcelSummary';
-import { groupPastPermits, groupPermitsByProject } from '../services/projects';
+import { groupPastPermits, groupPermitsByProject, mergeRenewals } from '../services/projects';
 import { nycToday } from '../../lib/nycDate';
 import {
   RESEARCH_FORM_URL,
@@ -113,13 +113,19 @@ export default function ParcelDetailSheet({
   // Story 23: permits older than the table's 2 years, from DOB, after open.
   const older = useOlderPermits(parcel);
   // Story 30: past permits inside their project; Permit History keeps the rest.
+  // Story 32: older rows can be earlier periods of a permit already here.
+  const permits = useMemo(
+    () => mergeRenewals([...parcel.activePermits, ...parcel.permitHistory, ...older.permits]),
+    [parcel, older],
+  );
+  const activePermits = useMemo(() => permits.filter((p) => p.isActive), [permits]);
   const pastPermits = useMemo(
     () =>
-      groupPastPermits([...parcel.permitHistory, ...older.permits], parcel.projects, [
+      groupPastPermits(permits.filter((p) => !p.isActive), parcel.projects, [
         ...(parcel.pastFilings ?? []),
         ...older.filings,
       ]),
-    [parcel, older],
+    [permits, parcel, older],
   );
   useEffect(() => {
     if (summaryText) track(AnalyticsEvents.SUMMARY_SHOWN, { bbl: parcel.bbl });
@@ -129,8 +135,8 @@ export default function ParcelDetailSheet({
 
   // ---- Story 29: permits under their project --------------------------------
   const permitGroups = useMemo(
-    () => groupPermitsByProject(parcel.activePermits, parcel.projects),
-    [parcel],
+    () => groupPermitsByProject(activePermits, parcel.projects),
+    [activePermits, parcel],
   );
   const firstProject = parcel.projects?.[0];
   /** Nothing active, but there were permits (story 31). */

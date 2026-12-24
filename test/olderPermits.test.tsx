@@ -15,6 +15,7 @@ vi.mock('../src/services/analytics', async (importOriginal) => {
 import ParcelDetailSheet from '../src/components/ParcelDetailSheet';
 import { groupRowsIntoParcels } from '../src/services/parcelGrouping';
 import { needsOlderPermits, olderPermitsFrom } from '../src/hooks/useOlderPermits';
+import { mergeRenewals } from '../src/services/projects';
 
 const day = (yearsAgo: number, monthsAgo = 0) => {
   const d = new Date();
@@ -53,9 +54,11 @@ describe('older permits under the table history (story 23)', () => {
     expect(needsOlderPermits({ ...recent, summaryOnly: true })).toBe(false);
   });
 
-  it('leaves out permits already on the sheet', () => {
+  it('a row already on the sheet merges with it', () => {
     const recent = groupRowsIntoParcels(recentRows as never)[0];
-    expect(olderPermitsFrom(olderRows as never, recent).map((p) => p.workPermit)).toEqual(['A1']);
+    const all = mergeRenewals([...recent.activePermits, ...recent.permitHistory, ...olderPermitsFrom(olderRows as never)]);
+    expect(all.filter((p) => p.workPermit === 'B2')).toHaveLength(1);
+    expect(all.some((p) => p.workPermit === 'A1')).toBe(true);
   });
 
   it('shows the table’s 2 years first, then the older permits', async () => {
