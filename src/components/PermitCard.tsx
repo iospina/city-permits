@@ -110,7 +110,7 @@ function formatDate(iso: string): string {
 
 function formatCurrency(amount: number): string {
   if (!amount) return '—';
-  return `$${amount.toLocaleString()}`;
+  return `$${Math.round(amount).toLocaleString('en-US')}`;
 }
 
 /** What an active or past card shows before "details". */

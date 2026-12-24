@@ -28,6 +28,7 @@
 // ---------------------------------------------------------------------------
 
 import { getPool } from './db.js';
+import { withJobCost } from './dobCost.js';
 import { historyWindowStart } from './historyWindow.js';
 import { syncJobFilings, type JobFilingsResult } from './jobFilings.js';
 import { nycToday } from './nycDate.js';
@@ -93,6 +94,8 @@ interface DobNowRow {
   work_on_floor?: string;
   job_description?: string;
   estimated_job_cost?: string;
+  /** DOB's own name for the cost. */
+  estimated_job_costs?: string;
   approved_date?: string;
   issued_date?: string;
   expired_date?: string;
@@ -258,7 +261,7 @@ function summaryRow(r: DobNowRow): SummaryRow {
   };
 }
 
-async function fetchPage(where: string, offset: number): Promise<DobNowRow[]> {
+export async function fetchPage(where: string, offset: number): Promise<DobNowRow[]> {
   const url = new URL(DOB_NOW_URL);
   url.searchParams.set('$limit', String(FETCH_PAGE_SIZE));
   url.searchParams.set('$offset', String(offset));
@@ -270,7 +273,7 @@ async function fetchPage(where: string, offset: number): Promise<DobNowRow[]> {
   if (!Array.isArray(page)) {
     throw new Error(`DOB NOW returned a non-array page at offset ${offset}`);
   }
-  return page;
+  return page.map(withJobCost);
 }
 
 /**

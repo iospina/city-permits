@@ -11,7 +11,7 @@ vi.mock('../lib/db.js', () => ({
   },
 }));
 
-const { syncWhere } = await import('../lib/sync');
+const { fetchPage, syncWhere } = await import('../lib/sync');
 const { classifyDbRows, isIndexable, lookupParcelRows } = await import('../lib/parcelData');
 const { default: sitemap } = await import('../api/sitemap');
 
@@ -30,6 +30,16 @@ describe('nightly sync loads active permits plus the last 2 years', () => {
         "OR issued_date >= '2024-12-17'",
     );
   });
+});
+
+it('the nightly sync keeps the cost, which DOB calls estimated_job_costs', async () => {
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValue(new Response(JSON.stringify([{ bbl: '4005680043', estimated_job_costs: '250000' }, { bbl: '1' }])));
+  const [withCost, without] = await fetchPage('x', 0);
+  expect(withCost.estimated_job_cost).toBe('250000');
+  expect(without.estimated_job_cost).toBeUndefined();
+  fetchSpy.mockRestore();
 });
 
 describe('parcel lookup: active, recent, expired', () => {
