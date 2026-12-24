@@ -10,7 +10,7 @@ import { useState, type ReactNode } from 'react';
 import type { Permit } from '../types';
 import { track, AnalyticsEvents } from '../services/analytics';
 import { resolveWorkPermitSuffix, formatCompany, formatSuffixTooltip } from '../utils/formatters';
-import { pastDates } from '../services/projects';
+import { pastDates, permitName } from '../services/projects';
 
 /**
  * Inline info-icon tooltip used to explain the trailing 2-3 letter suffix
@@ -144,8 +144,6 @@ function isExpiredUnsigned(permit: Permit): boolean {
   return !permit.isActive && permit.permitStatus === 'Permit Issued';
 }
 
-const titleOf = (permit: Permit) => permit.workType || permit.workPermitText || 'Permit';
-
 /**
  * A visitor's tap put a permit's details on screen: activation. openedFrom:
  * the permit's own card, or its heading when it's the only one there.
@@ -211,7 +209,7 @@ export function NestedPermitCard({
   detailsInHtml?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const title = titleOf(permit);
+  const title = permitName(permit);
   const titled = projectTitle?.toLowerCase() === title.toLowerCase();
   const dates = permit.isActive ? [expiresText(permit)].filter(Boolean) : pastDates(permit);
   const datesOnly = titled && !permit.isActive && dates.length > 0;

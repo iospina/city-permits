@@ -20,7 +20,7 @@ import ParcelDetailSheet from '../src/components/ParcelDetailSheet';
 import { attachFilings, collapseFilings } from '../lib/jobFilings';
 import { renderParcelApp } from '../src/entry-server';
 import { groupRowsIntoParcels } from '../src/services/parcelGrouping';
-import { mergeRenewals, pastDates, permitSignOff, permitsState } from '../src/services/projects';
+import { mergeRenewals, pastDates, permitName, permitSignOff, permitsState } from '../src/services/projects';
 import { track, AnalyticsEvents } from '../src/services/analytics';
 import type { Parcel, Permit } from '../src/types';
 
@@ -254,8 +254,18 @@ describe('renewals (story 32)', () => {
   const p = (sequenceNumber: number, issuedDate: string, o: Partial<Permit> = {}) =>
     ({ workPermit: 'M1-I1-SH', workType: 'Sidewalk Shed', sequenceNumber, issuedDate, expiredDate: '', permitStatus: 'Permit Issued', isActive: false, ...o }) as Permit;
 
-  it('one number can cover two kinds of work: two permits', () => {
-    expect(mergeRenewals([p(1, '2024-08-09', { workType: 'Plumbing' }), p(1, '2024-08-09', { workType: 'Sprinklers' })])).toHaveLength(2);
+  it('DOB lists every kind of work of a filing under each of its permits: the number says which is which', () => {
+    const rows = ['PL', 'EW-SP'].flatMap((end) =>
+      ['Plumbing', 'Sprinklers'].map((workType) => p(1, '2024-08-09', { workPermit: `M1-I1-${end}`, workType })),
+    );
+    expect(mergeRenewals(rows).map(permitName)).toEqual(['Plumbing', 'Sprinklers']);
+  });
+
+  it('one permit for several kinds of work names them all', () => {
+    const rows = ['Mechanical Systems', 'Structural', 'General Construction'].map((workType) => p(1, '2024-08-09', { workPermit: 'B1-I1-GC-CX', workType }));
+    const all = mergeRenewals(rows);
+    expect(all.map(permitName)).toEqual(['General Construction, Mechanical Systems and Structural']);
+    expect(mergeRenewals(all).map(permitName)).toEqual(all.map(permitName));
   });
 
   it('active if any period is, with that period’s dates', () => {

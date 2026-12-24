@@ -22,6 +22,8 @@ export interface Permit {
   isActive: boolean;
   /** The company doing the work, as DOB writes it. */
   contractor?: string;
+  /** Every kind of work on its rows, set by mergeRenewals; workType is the permit's own. */
+  workTypes?: string[];
   /** Story 32, set by mergeRenewals: how many times it was renewed. */
   renewals?: number;
   /** When it was first issued; unset while its first period isn't loaded. */

@@ -111,7 +111,7 @@ export default async function handler(req: Request) {
       WITH bbl_permits AS (
         SELECT house_no, street_name, borough, latitude, longitude,
           -- A renewal isn't another permit (story 32).
-          CONCAT(COALESCE(NULLIF(work_permit, ''), id::text), '|', work_type) AS permit,
+          COALESCE(NULLIF(work_permit, ''), id::text) AS permit,
           (permit_status = 'Permit Issued'
             AND (expired_date IS NULL OR expired_date = ''
                  OR LEFT(expired_date, 10) >= ${today})) AS active

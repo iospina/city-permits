@@ -342,11 +342,49 @@ export function groupPermitsByProject(permits: Permit[], projects: Project[] = [
 
 // ---- Renewals (story 32) -------------------------------------------------------
 
+/** The kind of work each permit number ending stands for, in DOB's words. */
+const SUFFIX_TYPE: Readonly<Record<string, string>> = {
+  AN: 'Antenna', BE: 'Boiler Equipment', CC: 'Curb Cut', EA: 'Earth Work', FD: 'Full Demolition', FN: 'Construction Fence',
+  FO: 'Foundation', GC: 'General Construction', GR: 'Green Roof', MS: 'Mechanical Systems', PL: 'Plumbing',
+  PM: 'Protection and Mechanical Methods', PMM: 'Protection and Mechanical Methods', SC: 'Suspended Scaffold',
+  SD: 'Standpipe', SE: 'Support of Excavation', SF: 'Supported Scaffold', SG: 'Sign', SH: 'Sidewalk Shed', SL: 'Solar',
+  SP: 'Sprinklers', ST: 'Structural',
+};
+
 /**
- * One permit per permit number and kind of work. DOB adds a row each time a
- * permit is renewed, under the same number; one number can cover plumbing and
- * sprinklers. Each keeps the dates, status and contractor of its latest
- * period (an active one before any other), in the place of its first row.
+ * The permit's own kind of work. A filing for plumbing and sprinklers has a
+ * -PL and an -SP permit, and DOB lists both kinds under each: the number says
+ * which one it is.
+ */
+function ownType(workPermit: string, types: string[]): string {
+  for (const code of workPermit.split('-').slice(2)) {
+    const type = SUFFIX_TYPE[code.trim().toUpperCase()];
+    if (type && types.includes(type)) return type;
+  }
+  return types[0] ?? '';
+}
+
+/**
+ * What a permit's card is called: its kind of work, or all of them when it is
+ * the only permit for the lot (-GC-CX, -FO-EA): "Foundation and Earth Work".
+ */
+export function permitName(p: Permit): string {
+  const others = (p.workTypes ?? []).filter((t) => t !== p.workType);
+  if (!others.length || !/-(CX|FO-EA)$/i.test(p.workPermit)) return p.workType || p.workPermitText || 'Permit';
+  const last = others.pop()!;
+  return `${[p.workType, ...others].join(', ')} and ${last}`;
+}
+
+/** One entry per kind of work, for what is said about the work itself. */
+export function byWorkType(permits: Permit[]): Permit[] {
+  return permits.flatMap((p) => (p.workTypes ?? [p.workType]).map((workType) => ({ ...p, workType })));
+}
+
+/**
+ * One permit per permit number. DOB has a row per kind of work, and adds them
+ * again each time a permit is renewed, under the same number. Each permit
+ * keeps the dates, status and contractor of its latest period (an active one
+ * before any other), in the place of its first row.
  *
  * renewals comes from DOB's sequence number, since some rows are missing;
  * firstIssued only from the first period, so it never passes off a renewal as
@@ -355,7 +393,7 @@ export function groupPermitsByProject(permits: Permit[], projects: Project[] = [
 export function mergeRenewals(permits: Permit[]): Permit[] {
   const groups = new Map<string, Permit[]>();
   for (const p of permits) {
-    const key = p.workPermit ? `${p.workPermit}|${p.workType}` : `${p.trackingNumber}|${p.issuedDate}|${p.workType}`;
+    const key = p.workPermit || `${p.trackingNumber}|${p.issuedDate}|${p.workType}`;
     groups.set(key, [...(groups.get(key) ?? []), p]);
   }
   const seq = (p: Permit) => p.sequenceNumber || 0;
@@ -373,7 +411,10 @@ export function mergeRenewals(permits: Permit[]): Permit[] {
       .flatMap((p) => [p.firstIssued, seq(p) === 1 ? p.issuedDate : ''])
       .filter((d): d is string => isDay(d))
       .sort()[0];
-    return { ...latest, renewals, ...(first ? { firstIssued: first } : {}) };
+    const workTypes = [
+      ...new Set(periods.filter((p) => seq(p) === seq(latest)).flatMap((p) => p.workTypes ?? [p.workType])),
+    ].filter(Boolean);
+    return { ...latest, workType: ownType(latest.workPermit, workTypes), workTypes, renewals, ...(first ? { firstIssued: first } : {}) };
   });
 }
 
@@ -425,7 +466,7 @@ export function groupPastPermits(
     const project = filing
       ? projectFromFiling(
           filing,
-          permits.map((p) => p.workType),
+          byWorkType(permits).map((p) => p.workType),
           permitsState(permits),
         )
       : null;
