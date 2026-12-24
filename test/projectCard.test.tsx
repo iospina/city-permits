@@ -65,7 +65,7 @@ describe('project card (story 29)', () => {
     expect(text(card, '.cp-project-title')).toBe('New Building');
     expect(text(card, '.cp-project-facts')).toBe('27 stories · 285 ft · 560 apartments · 497,823 sq ft');
     // S9 is in plan examiner review; the project isn't.
-    expect(text(card, '.cp-project-stage')).toBe('Filed Aug 2025 · Approved Jul 2026 · First permit Jul 2026');
+    expect(text(card, '.cp-project-stage')).toBe('Filed Aug 2025 · Approved Jul 2026');
     expect(card.textContent).not.toMatch(/run through|review|\$|cost|owner/i);
   });
 
@@ -334,12 +334,13 @@ describe('stage (story 29)', () => {
     expect(f.first_permit_date).toBe('2026-03-02T00:00:00.000');
   });
 
-  it('dates read in order, even when the I1 was approved after another filing’s permit', () => {
-    expect(stage({ first_permit_date: '2025-03-03' })).toBe('Filed Jan 2025 · First permit Mar 2025 · Approved Jun 2025');
+  it('only the filing’s own dates: permits and sign-offs are in their cards', () => {
+    expect(stage({ first_permit_date: '2025-03-03' })).toBe('Filed Jan 2025 · Approved Jun 2025');
+    expect(stage({ filing_status: 'LOC Issued', signoff_date: '2026-02-01' })).toBe('Filed Jan 2025 · Approved Jun 2025');
   });
 
   it('says the status only when the dates don’t', () => {
-    expect(stage({ filing_status: 'LOC Issued', signoff_date: '2026-02-01' })).toMatch(/ · Part of the work signed off Feb 2026$/);
+    expect(stage({ filing_status: 'CO Issued', signoff_date: '2026-02-01' })).toMatch(/ · Certificate of occupancy issued Feb 2026$/);
     expect(stage({ filing_status: 'Objections', approved_date: null, first_permit_date: null })).toBe(
       'Filed Jan 2025 · DOB asked for changes to the main plans',
     );
@@ -351,7 +352,7 @@ describe('stage (story 29)', () => {
       if (words) expect(words).not.toMatch(/LOC|QA|CPE|Permit Entire|Objections|LL 158/);
       if (words && code !== 'On Hold') expect(words).not.toBe(code);
     }
-    expect(stage({ filing_status: 'Some New Code' })).toBe('Filed Jan 2025 · Approved Jun 2025 · First permit Jul 2025');
+    expect(stage({ filing_status: 'Some New Code' })).toBe('Filed Jan 2025 · Approved Jun 2025');
   });
 });
 

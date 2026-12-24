@@ -33,7 +33,7 @@
 
 import type { JobFiling, Parcel, Permit, Project } from '../types/index.js';
 import { isPermitActive } from './permitStatus.js';
-import { jobNumberOf } from './projects.js';
+import { jobNumberOf, permitSignOff, signOffOf } from './projects.js';
 
 /** Work type -> the noun used in the stage phrase. */
 const STAGE_NOUN: Record<string, string> = {
@@ -147,10 +147,8 @@ export function describePastPermits(permits: Permit[], filings: JobFiling[] = []
   const type = (PERMIT_NAME[last.workType] ?? last.workType).trim();
   const what = type ? `${type.charAt(0).toUpperCase()}${type.slice(1).toLowerCase()} permit` : 'Permit';
   if (last.permitStatus === 'Signed-off') {
-    const filing = /-I1$/.test(last.jobFilingNumber)
-      ? filings.find((f) => f.job_number === jobNumberOf(last.jobFilingNumber))
-      : undefined;
-    const signed = /^(LOC|CO) Issued$/.test(filing?.filing_status ?? '') ? day(filing!.signoff_date ?? '') : '';
+    const filing = filings.find((f) => f.job_number === jobNumberOf(last.jobFilingNumber));
+    const signed = permitSignOff(last, signOffOf(filing));
     return signed ? `${what}, signed off ${shortMonthYear(signed)}` : `${what}, signed off`;
   }
   const expired = day(last.expiredDate);

@@ -21,7 +21,7 @@
 
 import { Fragment, useState, type ReactNode } from 'react';
 import type { Permit, Project } from '../types';
-import { cardDescription, type PermitGroup } from '../services/projects';
+import { cardDescription, permitSignOff, type PermitGroup } from '../services/projects';
 import { track, AnalyticsEvents } from '../services/analytics';
 import { ChevronButton, NestedPermitCard, trackPermitOpened } from './PermitCard';
 
@@ -140,6 +140,7 @@ function PastList({
           only={permits.length === 1}
           projectTitle={project?.title}
           projectDescription={description}
+          signedOff={permitSignOff(p, project?.signedOff ?? '')}
           detailsInHtml={detailsInHtml}
         />
       ))}

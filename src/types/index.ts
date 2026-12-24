@@ -171,8 +171,10 @@ export interface Project {
   /** "27 stories", "285 ft", "560 apartments", "497,823 sq ft". */
   facts: string[];
   description: string;
-  /** "Filed Aug 2025", "Approved Jul 2026", "First permit Jul 2026". */
+  /** "Filed Aug 2025", "Approved Jul 2026". */
   stage: string[];
+  /** Day the initial filing was signed off, or '': shown on its permits. */
+  signedOff: string;
   /** For the page description: "27-story new building with 560 apartments." */
   sentence: string;
   filedDate: string;

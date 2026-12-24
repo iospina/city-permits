@@ -114,7 +114,16 @@ function formatCurrency(amount: number): string {
 }
 
 /** What an active or past card shows before "details". */
-function SummaryFields({ permit, projectDescription }: { permit: Permit; projectDescription?: string }) {
+function SummaryFields({
+  permit,
+  projectDescription,
+  signedOff = '',
+}: {
+  permit: Permit;
+  projectDescription?: string;
+  /** Day it was signed off, when known. */
+  signedOff?: string;
+}) {
   const expiredUnsigned = isExpiredUnsigned(permit);
   return (
     <>
@@ -141,6 +150,12 @@ function SummaryFields({ permit, projectDescription }: { permit: Permit; project
           {formatDate(permit.expiredDate)}
         </span>
       </div>
+      {signedOff && (
+        <div className="cp-permit-field">
+          <span className="cp-permit-label">Signed Off</span>
+          <span className="cp-permit-value">{formatDate(`${signedOff}T00:00:00`)}</span>
+        </div>
+      )}
       <div className="cp-permit-field">
         <span className="cp-permit-label">Filing Reason</span>
         <span className="cp-permit-value">{permit.filingReason || '—'}</span>
@@ -271,6 +286,7 @@ export function NestedPermitCard({
   bbl,
   projectTitle,
   projectDescription,
+  signedOff,
   only = false,
   onExpand,
   detailsInHtml = false,
@@ -279,6 +295,8 @@ export function NestedPermitCard({
   bbl: string;
   projectTitle?: string;
   projectDescription?: string;
+  /** See permitSignOff. */
+  signedOff?: string;
   only?: boolean;
   onExpand?: () => void;
   detailsInHtml?: boolean;
@@ -307,7 +325,7 @@ export function NestedPermitCard({
           </div>
         )}
         <div className="cp-permit-nested-body">
-          <SummaryFields permit={permit} projectDescription={projectDescription} />
+          <SummaryFields permit={permit} projectDescription={projectDescription} signedOff={signedOff} />
           <DetailFields permit={permit} />
         </div>
       </div>
@@ -338,7 +356,7 @@ export function NestedPermitCard({
       </div>
       {(open || detailsInHtml) && (
         <div className="cp-permit-nested-body" hidden={!open}>
-          <SummaryFields permit={permit} projectDescription={projectDescription} />
+          <SummaryFields permit={permit} projectDescription={projectDescription} signedOff={signedOff} />
           <DetailFields permit={permit} />
         </div>
       )}

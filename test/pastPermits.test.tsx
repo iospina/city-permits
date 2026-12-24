@@ -20,7 +20,7 @@ import ParcelDetailSheet from '../src/components/ParcelDetailSheet';
 import { attachFilings, collapseFilings } from '../lib/jobFilings';
 import { renderParcelApp } from '../src/entry-server';
 import { groupRowsIntoParcels } from '../src/services/parcelGrouping';
-import { groupPastPermits, pastDates } from '../src/services/projects';
+import { pastDates, permitSignOff } from '../src/services/projects';
 import { track, AnalyticsEvents } from '../src/services/analytics';
 import type { Parcel, Permit } from '../src/types';
 
@@ -201,16 +201,24 @@ describe('3029770001: only past permits', () => {
   });
 });
 
-describe('status of a finished project', () => {
-  const stage = (signed: boolean) => {
-    const p = parcelOf('3029770001');
-    const permitHistory = signed
-      ? p.permitHistory
-      : [...p.permitHistory, { ...p.permitHistory[0], trackingNumber: 'x', permitStatus: 'Permit Issued' }];
-    return groupPastPermits(permitHistory, [], p.pastFilings).finished[0].project!.stage.at(-1);
-  };
-  it('every permit signed off: "Signed off"', () => expect(stage(true)).toBe('Signed off Apr 2026'));
-  it('one that wasn’t: still part of the work', () => expect(stage(false)).toBe('Part of the work signed off Apr 2026'));
+describe('sign-off date', () => {
+  const field = (label: string) =>
+    [...document.querySelectorAll('.cp-permit-field')].find((f) => text(f, '.cp-permit-label') === label)?.querySelector('.cp-permit-value')
+      ?.textContent;
+
+  it('is in the permit’s card, not in the project', () => {
+    sheet(parcelOf('3029770001'));
+    const [card] = cards('Permit History');
+    expect(text(card, '.cp-project-stage')).toBe('Filed Oct 2025 · Approved Jan 2026');
+    expect(field('Signed Off')).toMatch(/^Apr \d+, 2026$/);
+  });
+
+  it('only for permits of the filing it belongs to, once signed off', () => {
+    const p = { permitStatus: 'Signed-off', jobFilingNumber: 'B1-I1' } as Permit;
+    expect(permitSignOff(p, '2026-04-02')).toBe('2026-04-02');
+    expect(permitSignOff({ ...p, jobFilingNumber: 'B1-S1' }, '2026-04-02')).toBe('');
+    expect(permitSignOff({ ...p, permitStatus: 'Permit Issued' }, '2026-04-02')).toBe('');
+  });
 });
 
 it('dates of a past permit', () => {
