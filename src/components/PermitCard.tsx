@@ -74,22 +74,17 @@ function SuffixTooltip({ suffix, label }: { suffix: string; label: string }) {
  * History status (stories 14, 20, 21). Shown once, in the Work Status row, in
  * DOB's own words. DOB has two statuses:
  *   Permit Issued past its expiry: "Permit Issued" in plain text, as for
- *     active permits; the Expires row carries a yellow "Expired" tag with a
- *     clock after the date (December 17). DOB never recorded the work as
- *     closed out, so it's worth asking about.
+ *     active permits; the date's label reads "Expired" in bold red instead of
+ *     "Expires" (December 24). DOB never recorded the work as closed out, so
+ *     it's worth asking about.
  *   Signed-off: green tag with a check, closed out properly.
  * Anything else DOB may add later shows as-is in neutral. Filled icons for
  * legibility at tag size; hidden from screen readers (the text says it).
  */
-function historyVariant(status: string): 'expired' | 'signed-off' | 'other' {
-  if (status === 'Permit Issued') return 'expired';
-  if (status === 'Signed-off') return 'signed-off';
-  return 'other';
-}
-
 function StatusTag({ status }: { status: string }) {
-  const variant = historyVariant(status);
-  const icon = variant === 'expired' ? 'schedule' : variant === 'signed-off' ? 'check_circle' : null;
+  const signedOff = status === 'Signed-off';
+  const variant = signedOff ? 'signed-off' : 'other';
+  const icon = signedOff ? 'check_circle' : null;
   return (
     <span className={`cp-permit-badge cp-permit-badge--${variant}`}>
       {icon && (
@@ -127,7 +122,7 @@ function SummaryFields({ permit, projectDescription }: { permit: Permit; project
         <span className="cp-permit-label">Work Status</span>
         <span className="cp-permit-value">
           {/* Expired permits read "Permit Issued" as plain text, like
-              active ones; the Expired tag goes on the Expires row. Other
+              active ones; the date's label says Expired. Other
               past statuses (Signed-off) keep their tag here. */}
           {!permit.isActive && permit.permitStatus && !expiredUnsigned ? (
             <StatusTag status={permit.permitStatus} />
@@ -141,18 +136,10 @@ function SummaryFields({ permit, projectDescription }: { permit: Permit; project
         <span className="cp-permit-value">{formatDate(permit.issuedDate)}</span>
       </div>
       <div className="cp-permit-field">
-        <span className="cp-permit-label">Expires</span>
-        <span className="cp-permit-value">
-          {formatDate(permit.expiredDate)}
-          {expiredUnsigned && (
-            <span className="cp-permit-badge cp-permit-badge--expired cp-permit-expired-tag">
-              <span className="material-symbols-outlined cp-permit-badge-icon" aria-hidden="true">
-                schedule
-              </span>
-              Expired
-            </span>
-          )}
+        <span className={`cp-permit-label${expiredUnsigned ? ' cp-permit-label--expired' : ''}`}>
+          {expiredUnsigned ? 'Expired' : 'Expires'}
         </span>
+        <span className="cp-permit-value">{formatDate(permit.expiredDate)}</span>
       </div>
       <div className="cp-permit-field">
         <span className="cp-permit-label">Filing Reason</span>
@@ -224,7 +211,7 @@ function DetailFields({ permit }: { permit: Permit }) {
 }
 
 function isExpiredUnsigned(permit: Permit): boolean {
-  return !permit.isActive && historyVariant(permit.permitStatus) === 'expired';
+  return !permit.isActive && permit.permitStatus === 'Permit Issued';
 }
 
 const titleOf = (permit: Permit) => permit.workType || permit.workPermitText || 'Permit';
@@ -254,7 +241,7 @@ export function expiresText(permit: Permit): string {
 
 /**
  * A permit inside a project card (story 29). Closed: work type, with its
- * expiration under it; a past one (story 30) is quieter and says its dates, like
+ * expiration under it; a past one (story 30) has a quieter title and says its dates, like
  * "Structural" over "Sep 2023 to Dec 2023". Open: everything the permit card shows,
  * and its job description only when the project's (projectDescription) doesn't
  * say the same.

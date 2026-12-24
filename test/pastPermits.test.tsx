@@ -51,9 +51,9 @@ describe('4005680043: every past permit belongs to an active project', () => {
     sheet(parcelOf('4005680043'));
     const built = cards("What's Being Built Here");
     expect(built.map((c) => [text(c, '.cp-project-title'), text(c, '.cp-past-title')])).toEqual([
-      ['New building', '7 Past Permits'],
-      ['Sidewalk shed', '2 Past Permits'],
-      ['Construction fence', '4 Past Permits'],
+      ['New Building', '7 Past Permits'],
+      ['Sidewalk Shed', '2 Past Permits'],
+      ['Construction Fence', '4 Past Permits'],
     ]);
     for (const c of built) {
       expect(c.querySelector<HTMLElement>('.cp-past-list')!.hidden).toBe(true);
@@ -87,26 +87,26 @@ describe('4005680043: every past permit belongs to an active project', () => {
     ]);
   });
 
-  it('a past permit opens to everything, with the Expired tag', () => {
+  it('a past permit opens to everything, with its date labelled Expired', () => {
     sheet(parcelOf('4005680043'));
     const row = pastRows(cards("What's Being Built Here")[0])[0];
     fireEvent.click(row.querySelector('button')!);
-    for (const label of ['Work Status', 'Issued', 'Expires', 'Filing Reason', 'Work Permit', 'Tracking Number']) {
+    for (const label of ['Work Status', 'Issued', 'Expired', 'Filing Reason', 'Work Permit', 'Tracking Number']) {
       expect(row.textContent).toContain(label);
     }
-    expect(text(row, '.cp-permit-expired-tag')).toContain('Expired');
+    expect(text(row, '.cp-permit-label--expired')).toBe('Expired');
   });
 
   it('a project with one active permit: its card, then the closed line', () => {
     sheet(parcelOf('4005680043'));
-    const fence = cards("What's Being Built Here").find((c) => text(c, '.cp-project-title') === 'Construction fence')!;
+    const fence = cards("What's Being Built Here").find((c) => text(c, '.cp-project-title') === 'Construction Fence')!;
     const body = [...fence.children].slice(-2).map((e) => e.className);
     expect(body).toEqual(['cp-project-body', 'cp-past']);
   });
 
   it('past permits of the type the title says show only their dates, and tell screen readers the type', () => {
     sheet(parcelOf('4005680043'));
-    const shed = cards("What's Being Built Here").find((c) => text(c, '.cp-project-title') === 'Sidewalk shed')!;
+    const shed = cards("What's Being Built Here").find((c) => text(c, '.cp-project-title') === 'Sidewalk Shed')!;
     const seen = (r: Element) => {
       const title = r.querySelector('.cp-permit-title')!.cloneNode(true) as Element;
       title.querySelector('.cp-sr-only')?.remove();
@@ -161,10 +161,10 @@ describe('Permit History keeps finished projects', () => {
     expect(cards('Permit History').length).toBe([...newest.keys()].filter((j) => !active.has(j)).length);
   });
 
-  it('5012200015: past permits with no public filing go last, under Other permits', () => {
+  it('5012200015: past permits with no public filing go last, under Other Permits', () => {
     sheet(parcelOf('5012200015'));
     const last = cards('Permit History').at(-1)!;
-    expect(text(last, '.cp-project-title')).toBe('Other permits');
+    expect(text(last, '.cp-project-title')).toBe('Other Permits');
     expect(text(last, '.cp-project-description')).toBe("Their project filing isn't in DOB's public data.");
     expect(last.querySelector('.cp-project-icon')).toBeNull();
     fireEvent.click(last.querySelector('.cp-permits-header button')!);

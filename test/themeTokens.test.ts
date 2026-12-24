@@ -28,8 +28,8 @@ describe('theme tokens (story 19)', () => {
   it('components carry no fixed colors, except the ones meant to be the same in both themes', () => {
     const code = components.replace(/\/\*[\s\S]*?\*\//g, '');
     const hex = [...new Set([...code.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0].toLowerCase()))];
-    // Expired tag (yellow with near-black text) and Apple systemGray.
-    expect(hex.sort()).toEqual(['#202124', '#8e8e93', '#fdd663']);
+    // Apple systemGray.
+    expect(hex.sort()).toEqual(['#8e8e93']);
   });
 
   it('the page declares both color schemes', () => {

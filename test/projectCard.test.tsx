@@ -62,7 +62,7 @@ describe('project card (story 29)', () => {
   it('35-10 Steinway St: a 27-story new building, staged from the I1', () => {
     sheet(parcelOf('4006680005'));
     const [card] = cards();
-    expect(text(card, '.cp-project-title')).toBe('New building');
+    expect(text(card, '.cp-project-title')).toBe('New Building');
     expect(text(card, '.cp-project-facts')).toBe('27 stories · 285 ft · 560 apartments · 497,823 sq ft');
     // S9 is in plan examiner review; the project isn't.
     expect(text(card, '.cp-project-stage')).toBe('Filed Aug 2025 · Approved Jul 2026 · First permit Jul 2026');
@@ -82,10 +82,10 @@ describe('project card (story 29)', () => {
     sheet(parcelOf('3054840001'));
     expect(text(document.body, '.cp-section-totals')).toBe('3 projects · 9 active permits');
     expect(summaryOf(cards())).toEqual([
-      ['New building', 'building', '6 Active Permits'],
-      ['Sidewalk shed', 'site', '1 Active Permit · Expires Mar 7, 2027'],
-      ['Construction fence', 'site', '1 Active Permit · Expires May 18, 2027'],
-      ['Other permits', null, '1 Active Permit'],
+      ['New Building', 'building', '6 Active Permits'],
+      ['Sidewalk Shed', 'site', '1 Active Permit · Expires Mar 7, 2027'],
+      ['Construction Fence', 'site', '1 Active Permit · Expires May 18, 2027'],
+      ['Other Permits', null, '1 Active Permit'],
     ]);
     expect(text(cards()[3], '.cp-project-description')).toBe("Their project filing isn't in DOB's public data.");
   });
@@ -257,7 +257,7 @@ describe('project card (story 29)', () => {
     sheet(parcelOf('1006740001'));
     expect(summaryOf(cards())).toEqual([
       ['Alteration', 'alteration', '4 Active Permits'],
-      ['Curb cut', 'alteration', '1 Active Permit · Expires Dec 31, 2026'],
+      ['Curb Cut', 'alteration', '1 Active Permit · Expires Dec 31, 2026'],
     ]);
     expect(text(cards()[0], '.cp-project-description')).toMatch(/^Removal of existing gas-fired rooftop units/);
     expect(text(cards()[0], '.cp-project-facts')).toBeNull();
@@ -296,7 +296,7 @@ describe('project card (story 29)', () => {
 
   it('demolition', () => {
     sheet(parcelOf('3011400035'));
-    expect(summaryOf(cards())).toEqual([['Demolition of a 1-story building', 'demolition', '2 Active Permits']]);
+    expect(summaryOf(cards())).toEqual([['Demolition of a 1-Story Building', 'demolition', '2 Active Permits']]);
     expect(text(document.body, '.cp-section-totals')).toBe('1 project · 2 active permits');
     expect(projectFromFiling(filing({ job_type: 'Full Demolition', existing_stories: '8' }))!.title).toBe('Demolition of an 8-story building');
   });

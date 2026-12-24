@@ -6,7 +6,7 @@
 // text comes ready-made from services/projects.ts.
 //
 // With no project it holds the permits whose filing isn't in DOB's data:
-// "Other permits", or "Active Permits" when the parcel has no projects.
+// "Other Permits", or "Active Permits" when the parcel has no projects.
 //
 // Story 30: past permits go after the active ones, in one closed line. In
 // Permit History the same card holds a finished project, with only past ones.
@@ -98,6 +98,13 @@ function heading(n: number, kind: 'Active' | 'Past'): string {
   return `${n.toLocaleString('en-US')} ${kind} ${n === 1 ? 'Permit' : 'Permits'}`;
 }
 
+/** A project's title as its card's heading: "Sidewalk Shed and Scaffold". */
+function headingCase(title: string): string {
+  return title.replace(/[A-Za-z]+/g, (w, i: number) =>
+    i > 0 && /^(a|an|and|of)$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1),
+  );
+}
+
 function trackPast(bbl: string, project: Project | null, count: number): void {
   track(AnalyticsEvents.PAST_PERMITS_EXPANDED, { bbl, job_type: project?.jobType ?? null, past_count: count });
 }
@@ -151,7 +158,7 @@ function PastPermits({
     <div className="cp-past">
       <div className="cp-permits-header cp-card-toggle">
         <span className="cp-past-title">{label}</span>
-        <ChevronButton open={open} label={`${open ? 'Hide' : 'Show'} ${label} for ${project.title}`} onClick={toggle} />
+        <ChevronButton open={open} label={`${open ? 'Hide' : 'Show'} ${label} for ${headingCase(project.title)}`} onClick={toggle} />
       </div>
       <div className="cp-past-list" hidden={!open}>
         <PastList permits={permits} project={project} description={description} />
@@ -193,7 +200,7 @@ export default function ProjectCard({
 }: ProjectCardProps) {
   const [open, setOpen] = useState(false);
   const finished = permits.length === 0;
-  const title = project?.title ?? (hasProjects || finished ? 'Other permits' : 'Active Permits');
+  const title = project ? headingCase(project.title) : hasProjects || finished ? 'Other Permits' : 'Active Permits';
   const description = project ? cardDescription(project, [...permits.map((p) => p.permit), ...past]) : '';
   // Counted so a project's only active permit opens along with it.
   const [openings, setOpenings] = useState(0);
