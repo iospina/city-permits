@@ -200,14 +200,6 @@ export default function ProjectCard({
   const single = project && permits.length === 1 ? permits[0] : null;
   const singlePast = project && finished && past.length === 1 ? past[0] : null;
   const dates = single ? [expiresText(single.permit)].filter(Boolean) : singlePast ? pastDates(singlePast) : [];
-  // Closed, it ends the project's summary. Open, it heads the list of permits,
-  // lined up with the past permits' heading below it.
-  const count = (
-    <p className={`cp-project-count${open ? ' cp-project-count--heading' : ''}`}>
-      <Items items={[finished ? pastCount(past.length) : permitCount(permits.length), ...dates]} strongFirst />
-    </p>
-  );
-
   const toggle = () => {
     setOpen(!open);
     if (open) return;
@@ -246,7 +238,6 @@ export default function ProjectCard({
               <Items items={project.stage} />
             </p>
           )}
-          {!open && count}
         </div>
         <button
           type="button"
@@ -265,8 +256,13 @@ export default function ProjectCard({
         </button>
       </div>
 
+      {/* Heads the list of permits, lined up with them and with the past
+          permits' heading; in the same place when the project is closed. */}
+      <p className="cp-project-count">
+        <Items items={[finished ? pastCount(past.length) : permitCount(permits.length), ...dates]} strongFirst />
+      </p>
+
       <div className="cp-project-body" hidden={!open}>
-        {open && count}
         {permits.map(({ permit, index }) => (
           // The key reopens a project's only permit each time the project opens.
           <Fragment key={`${permit.trackingNumber}-${index}${single ? `-${openings}` : ''}`}>

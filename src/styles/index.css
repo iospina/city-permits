@@ -1340,8 +1340,7 @@ ul {
   white-space: nowrap;
 }
 
-.cp-project-stage,
-.cp-project-count {
+.cp-project-stage {
   margin: 4px 0 0;
   font-size: 13px;
   line-height: 1.4;
@@ -1355,13 +1354,16 @@ ul {
 }
 
 /* Starts where the permits' text does, like .cp-past-header. */
-.cp-project-count--heading {
-  margin: 0;
-  padding: 0 12px 8px;
+.cp-project-count {
+  margin: 12px 0 0;
+  padding: 0 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cp-text-2);
 }
 
 .cp-project-body {
-  margin-top: 12px;
+  margin-top: 8px;
 }
 
 .cp-section-totals {
