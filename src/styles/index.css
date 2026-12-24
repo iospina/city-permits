@@ -32,6 +32,7 @@
   --cp-linkedin: #0a66c2;
   --cp-system-blue: #007aff;
   --cp-danger: #b71c1c;
+  --cp-money: #008932; /* Apple's green, increased contrast: 4.5:1 on white (#34c759 is 2.2) */
 
   --cp-accent: #0b57d0;
   --cp-accent-hover: #0842a0;
@@ -105,6 +106,7 @@
     --cp-linkedin: #70b5f9;
     --cp-system-blue: #0a84ff;
     --cp-danger: #f28b82;
+    --cp-money: #30db5b;
 
     --cp-accent: #a8c7fa;
     --cp-accent-hover: #d3e3fd;
@@ -1565,6 +1567,12 @@ ul {
 .cp-permit-value--expired {
   font-weight: 700;
   color: var(--cp-danger);
+}
+
+/* An estimated cost, when there is one. */
+.cp-permit-value--cost {
+  font-weight: 700;
+  color: var(--cp-money);
 }
 
 /* The value stays at the right while it fits beside its label in one line; if

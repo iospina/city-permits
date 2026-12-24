@@ -3,7 +3,7 @@
 
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import PermitCard from './PermitCard';
+import PermitCard, { NestedPermitCard } from './PermitCard';
 import type { Permit } from '../types';
 
 const base: Permit = {
@@ -62,5 +62,14 @@ describe('Permit status in the Work Status row (stories 14, 20, 21)', () => {
   it('no tag next to the title', () => {
     render(<PermitCard permit={base} />);
     expect(document.querySelector('.cp-permit-title .cp-permit-badge')).toBeNull();
+  });
+
+  it('an estimated cost stands out; no cost stays plain', () => {
+    render(<NestedPermitCard permit={{ ...base, isActive: true, estimatedJobCost: 250000 }} bbl="1" only />);
+    expect(document.querySelector('.cp-permit-value--cost')!.textContent).toBe('$250,000');
+    cleanup();
+    render(<NestedPermitCard permit={{ ...base, isActive: true, estimatedJobCost: 0 }} bbl="1" only />);
+    expect(row('Estimated Job Cost').querySelector('.cp-permit-value')!.textContent).toBe('—');
+    expect(document.querySelector('.cp-permit-value--cost')).toBeNull();
   });
 });

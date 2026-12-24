@@ -192,7 +192,9 @@ function DetailFields({ permit }: { permit: Permit }) {
     </div>
     <div className="cp-permit-field">
       <span className="cp-permit-label">Estimated Job Cost</span>
-      <span className="cp-permit-value">{formatCurrency(permit.estimatedJobCost)}</span>
+      <span className={`cp-permit-value${permit.estimatedJobCost ? ' cp-permit-value--cost' : ''}`}>
+        {formatCurrency(permit.estimatedJobCost)}
+      </span>
     </div>
     <div className="cp-permit-field">
       <span className="cp-permit-label">Tracking Number</span>
