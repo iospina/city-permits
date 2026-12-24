@@ -6,7 +6,7 @@
 // text comes ready-made from services/projects.ts.
 //
 // With no project it holds the permits whose filing isn't in DOB's data:
-// "Other permits", or "Active permits" when the parcel has no projects.
+// "Other permits", or "Active Permits" when the parcel has no projects.
 //
 // Story 30: past permits go after the active ones, in one closed line. In
 // Permit History the same card holds a finished project, with only past ones.
@@ -93,9 +93,9 @@ export function permitCount(n: number): string {
   return `${n.toLocaleString('en-US')} active ${n === 1 ? 'permit' : 'permits'}`;
 }
 
-/** "1 past permit", "7 past permits". */
-function pastCount(n: number): string {
-  return `${n.toLocaleString('en-US')} past ${n === 1 ? 'permit' : 'permits'}`;
+/** The headings inside a card: "3 Active Permits", "1 Past Permit". */
+function heading(n: number, kind: 'Active' | 'Past'): string {
+  return `${n.toLocaleString('en-US')} ${kind} ${n === 1 ? 'Permit' : 'Permits'}`;
 }
 
 function trackPast(bbl: string, project: Project | null, count: number): void {
@@ -142,7 +142,7 @@ function PastPermits({
   permits: Permit[];
 }) {
   const [open, setOpen] = useState(false);
-  const label = pastCount(permits.length);
+  const label = heading(permits.length, 'Past');
   const toggle = () => {
     setOpen(!open);
     if (!open) trackPast(bbl, project, permits.length);
@@ -193,11 +193,11 @@ export default function ProjectCard({
 }: ProjectCardProps) {
   const [open, setOpen] = useState(false);
   const finished = permits.length === 0;
-  const title = project?.title ?? (hasProjects || finished ? 'Other permits' : 'Active permits');
+  const title = project?.title ?? (hasProjects || finished ? 'Other permits' : 'Active Permits');
   const description = project ? cardDescription(project, [...permits.map((p) => p.permit), ...past]) : '';
   // Counted so a project's only active permit opens along with it.
   const [openings, setOpenings] = useState(0);
-  const count = finished ? pastCount(past.length) : permitCount(permits.length);
+  const count = finished ? heading(past.length, 'Past') : heading(permits.length, 'Active');
   const single = project && permits.length === 1 ? permits[0] : null;
   const singlePast = project && finished && past.length === 1 ? past[0] : null;
   const dates = single ? [expiresText(single.permit)].filter(Boolean) : singlePast ? pastDates(singlePast) : [];
@@ -230,10 +230,7 @@ export default function ProjectCard({
               <Items items={project.facts} />
             </p>
           )}
-          {description && (
-            // Two lines closed, whole when open.
-            <p className={`cp-project-description${open ? '' : ' cp-project-description--cut'}`}>{description}</p>
-          )}
+          {description && <p className="cp-project-description">{description}</p>}
           {project && project.stage.length > 0 && (
             <p className="cp-project-stage">
               <Items items={project.stage} />

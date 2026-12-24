@@ -1328,14 +1328,6 @@ ul {
   color: var(--cp-text);
 }
 
-.cp-project-description--cut {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-}
-
 .cp-project-item {
   white-space: nowrap;
 }

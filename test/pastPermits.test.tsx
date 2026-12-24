@@ -51,15 +51,15 @@ describe('4005680043: every past permit belongs to an active project', () => {
     sheet(parcelOf('4005680043'));
     const built = cards("What's Being Built Here");
     expect(built.map((c) => [text(c, '.cp-project-title'), text(c, '.cp-past-title')])).toEqual([
-      ['New building', '7 past permits'],
-      ['Sidewalk shed', '2 past permits'],
-      ['Construction fence', '4 past permits'],
+      ['New building', '7 Past Permits'],
+      ['Sidewalk shed', '2 Past Permits'],
+      ['Construction fence', '4 Past Permits'],
     ]);
     for (const c of built) {
       expect(c.querySelector<HTMLElement>('.cp-past-list')!.hidden).toBe(true);
       expect(c.lastElementChild!.className).toBe('cp-past');
     }
-    expect(text(built[0], '.cp-project-count')).toBe('3 active permits');
+    expect(text(built[0], '.cp-project-count')).toBe('3 Active Permits');
   });
 
   it('no Permit History, and the totals count only active permits', () => {
@@ -118,7 +118,7 @@ describe('4005680043: every past permit belongs to an active project', () => {
 
   it('past permits are in the server HTML', () => {
     const html = renderParcelApp(parcelOf('4005680043'));
-    expect(html).toContain('7 past permits');
+    expect(html).toContain('7 Past Permits');
     expect(html).toContain('Sep 2023 to Dec 2023');
   });
 });
@@ -129,7 +129,7 @@ describe('Permit History keeps finished projects', () => {
     sheet(p);
     const finished = cards('Permit History');
     expect(finished).toHaveLength(1);
-    expect(text(finished[0], '.cp-project-count')).toBe('6 past permits');
+    expect(text(finished[0], '.cp-project-count')).toBe('6 Past Permits');
     expect(finished[0].querySelector<HTMLElement>('.cp-project-body')!.hidden).toBe(true);
     const inside = pastRows(cards("What's Being Built Here")[0]).length;
     expect(inside + 6).toBe(p.permitHistory.length);
@@ -181,7 +181,7 @@ describe('3029770001: only past permits', () => {
     expect(section('Permit History')!.querySelector<HTMLElement>('.cp-section-body')!.hidden).toBe(false);
     const [card] = cards('Permit History');
     expect(text(card, '.cp-project-title')).toMatch(/^Demolition/);
-    expect(text(card, '.cp-project-count')).toMatch(/^1 past permit · /);
+    expect(text(card, '.cp-project-count')).toMatch(/^1 Past Permit · /);
     expect(card.querySelector<HTMLElement>('.cp-project-body')!.hidden).toBe(true);
     expect(text(pastRows(card)[0], '.cp-permit-title')).toBe('Full Demolition Feb 2026 · Signed off');
     expect(text(document, '.cp-section-totals')).toBeNull();

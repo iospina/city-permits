@@ -74,7 +74,7 @@ describe('project card (story 29)', () => {
     sheet(p);
     const own = p.activePermits.filter((x) => x.jobFilingNumber.startsWith('Q01275800')).length;
     expect(nested(cards()[0]).length).toBe(own);
-    expect(text(cards()[0], '.cp-project-count')).toBe(`${own} active permits`);
+    expect(text(cards()[0], '.cp-project-count')).toBe(`${own} Active Permits`);
     expect(cards()[0].querySelector('.cp-permit-field')).toBeNull();
   });
 
@@ -82,10 +82,10 @@ describe('project card (story 29)', () => {
     sheet(parcelOf('3054840001'));
     expect(text(document.body, '.cp-section-totals')).toBe('3 projects · 9 active permits');
     expect(summaryOf(cards())).toEqual([
-      ['New building', 'building', '6 active permits'],
-      ['Sidewalk shed', 'site', '1 active permit · Expires Mar 7, 2027'],
-      ['Construction fence', 'site', '1 active permit · Expires May 18, 2027'],
-      ['Other permits', null, '1 active permit'],
+      ['New building', 'building', '6 Active Permits'],
+      ['Sidewalk shed', 'site', '1 Active Permit · Expires Mar 7, 2027'],
+      ['Construction fence', 'site', '1 Active Permit · Expires May 18, 2027'],
+      ['Other permits', null, '1 Active Permit'],
     ]);
     expect(text(cards()[3], '.cp-project-description')).toBe("Their project filing isn't in DOB's public data.");
   });
@@ -112,12 +112,12 @@ describe('project card (story 29)', () => {
   it('a single permit is a card inside the project, open along with it', () => {
     sheet(parcelOf('3054840001'));
     const shed = cards()[1];
-    expect(text(shed, '.cp-project-count')).toBe('1 active permit · Expires Mar 7, 2027');
+    expect(text(shed, '.cp-project-count')).toBe('1 Active Permit · Expires Mar 7, 2027');
     fireEvent.click(toggle(shed));
     const [permit] = nested(shed);
     expect(nested(shed)).toHaveLength(1);
     // The project's title already says "Sidewalk shed".
-    expect(text(permit, '.cp-permit-title')).toBe('Active permit');
+    expect(text(permit, '.cp-permit-title')).toBe('Active Permit');
     expect(text(permit, '.cp-permit-label')).toBe('Work Status');
     expect(permit.textContent).toContain('Tracking Number');
     expect(shed.textContent).not.toContain('Work Type');
@@ -130,7 +130,7 @@ describe('project card (story 29)', () => {
     const shed = cards()[1];
     fireEvent.click(toggle(shed));
     fireEvent.click(nested(shed)[0].querySelector('button')!);
-    expect(text(nested(shed)[0], '.cp-permit-title')).toBe('Active permit Expires Mar 7, 2027');
+    expect(text(nested(shed)[0], '.cp-permit-title')).toBe('Active Permit Expires Mar 7, 2027');
     expect(nested(shed)[0].textContent).not.toContain('Tracking Number');
     fireEvent.click(toggle(shed));
     fireEvent.click(toggle(shed));
@@ -192,13 +192,11 @@ describe('project card (story 29)', () => {
     expect(expands()).toBe(0);
   });
 
-  it('the job description shows once: on the project, whole when open', () => {
+  it('the job description shows once: on the project', () => {
     const p = parcelOf('3054840001');
     sheet(p);
     const shed = cards()[1];
-    expect(shed.querySelector('.cp-project-description--cut')).not.toBeNull();
     fireEvent.click(toggle(shed));
-    expect(shed.querySelector('.cp-project-description--cut')).toBeNull();
     expect(text(shed, '.cp-project-description')).toBe(p.projects![1].description);
     expect(shed.textContent).not.toContain('Job Description');
   });
@@ -258,8 +256,8 @@ describe('project card (story 29)', () => {
   it('two alterations: work types as title only when all permits share one', () => {
     sheet(parcelOf('1006740001'));
     expect(summaryOf(cards())).toEqual([
-      ['Alteration', 'alteration', '4 active permits'],
-      ['Curb cut', 'alteration', '1 active permit · Expires Dec 31, 2026'],
+      ['Alteration', 'alteration', '4 Active Permits'],
+      ['Curb cut', 'alteration', '1 Active Permit · Expires Dec 31, 2026'],
     ]);
     expect(text(cards()[0], '.cp-project-description')).toMatch(/^Removal of existing gas-fired rooftop units/);
     expect(text(cards()[0], '.cp-project-facts')).toBeNull();
@@ -298,7 +296,7 @@ describe('project card (story 29)', () => {
 
   it('demolition', () => {
     sheet(parcelOf('3011400035'));
-    expect(summaryOf(cards())).toEqual([['Demolition of a 1-story building', 'demolition', '2 active permits']]);
+    expect(summaryOf(cards())).toEqual([['Demolition of a 1-story building', 'demolition', '2 Active Permits']]);
     expect(text(document.body, '.cp-section-totals')).toBe('1 project · 2 active permits');
     expect(projectFromFiling(filing({ job_type: 'Full Demolition', existing_stories: '8' }))!.title).toBe('Demolition of an 8-story building');
   });
@@ -308,7 +306,7 @@ describe('project card (story 29)', () => {
     sheet(p);
     expect(p.projects).toBeUndefined();
     expect(text(document.body, '.cp-section-totals')).toBe('1 active permit');
-    expect(summaryOf(cards())).toEqual([['Active permits', null, '1 active permit']]);
+    expect(summaryOf(cards())).toEqual([['Active Permits', null, '1 Active Permit']]);
     expect(nested(cards()[0]).length).toBe(1);
     expect(vi.mocked(track).mock.calls.some(([n]) => n === AnalyticsEvents.PROJECT_CARD_SHOWN)).toBe(false);
   });

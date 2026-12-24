@@ -260,7 +260,7 @@ export function expiresText(permit: Permit): string {
  * say the same.
  *
  * When the project's title is already the work type, repeating it says
- * nothing: a project's only active permit (only) reads "Active permit", and a
+ * nothing: a project's only active permit (only) reads "Active Permit", and a
  * past one just its dates, with the work type for screen readers.
  * detailsInHtml: keep the closed details in the markup, hidden, so the server
  * HTML has them.
@@ -304,7 +304,7 @@ export function NestedPermitCard({
                 {dates.join(' · ')}
               </span>
             ) : (
-              <span className="cp-permit-category">{titled && only ? 'Active permit' : title}</span>
+              <span className="cp-permit-category">{titled && only ? 'Active Permit' : title}</span>
             )}
             {!open && !datesOnly && dates.length > 0 && (
               <>
