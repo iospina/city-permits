@@ -1361,11 +1361,7 @@ ul {
 }
 
 .cp-project-header + .cp-permits-header {
-  margin-top: 8px;
-}
-
-.cp-project-body {
-  padding-top: 4px;
+  margin-top: 4px;
 }
 
 .cp-section-totals {
@@ -1426,17 +1422,13 @@ ul {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  /* The chevron stays under the permits' own. */
-  padding: 4px 12px 4px 0;
+  /* 44px tall to tap. The chevron stays over the permits' own. */
+  padding: 8px 12px 8px 0;
 }
 
 .cp-past-title {
   font-size: 13px;
   line-height: 24px;
-}
-
-.cp-past-list {
-  padding-top: 4px;
 }
 
 .cp-permit-nested-body {
