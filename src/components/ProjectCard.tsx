@@ -70,14 +70,14 @@ function ProjectIcon({ project }: { project: Project }) {
 }
 
 /** "a · b · c", breaking only between items, never inside "497,823 sq ft". */
-function Items({ items }: { items: string[] }) {
+function Items({ items, strongFirst = false }: { items: string[]; strongFirst?: boolean }) {
   return (
     <>
       {items.map((item, i) => (
         <Fragment key={item}>
           {i > 0 && ' '}
           <span className="cp-project-item">
-            {item}
+            {strongFirst && i === 0 ? <strong>{item}</strong> : item}
             {i < items.length - 1 && ' ·'}
           </span>
         </Fragment>
@@ -199,9 +199,14 @@ export default function ProjectCard({
   const [openings, setOpenings] = useState(0);
   const single = project && permits.length === 1 ? permits[0] : null;
   const singlePast = project && finished && past.length === 1 ? past[0] : null;
-  const counts = [finished ? pastCount(past.length) : permitCount(permits.length)];
-  if (single && expiresText(single.permit)) counts.push(expiresText(single.permit));
-  if (singlePast) counts.push(...pastDates(singlePast));
+  const dates = single ? [expiresText(single.permit)].filter(Boolean) : singlePast ? pastDates(singlePast) : [];
+  // Closed, it ends the project's summary. Open, it heads the list of permits,
+  // lined up with the past permits' heading below it.
+  const count = (
+    <p className={`cp-project-count${open ? ' cp-project-count--heading' : ''}`}>
+      <Items items={[finished ? pastCount(past.length) : permitCount(permits.length), ...dates]} strongFirst />
+    </p>
+  );
 
   const toggle = () => {
     setOpen(!open);
@@ -241,9 +246,7 @@ export default function ProjectCard({
               <Items items={project.stage} />
             </p>
           )}
-          <p className="cp-project-count">
-            <Items items={counts} />
-          </p>
+          {!open && count}
         </div>
         <button
           type="button"
@@ -263,6 +266,7 @@ export default function ProjectCard({
       </div>
 
       <div className="cp-project-body" hidden={!open}>
+        {open && count}
         {permits.map(({ permit, index }) => (
           // The key reopens a project's only permit each time the project opens.
           <Fragment key={`${permit.trackingNumber}-${index}${single ? `-${openings}` : ''}`}>

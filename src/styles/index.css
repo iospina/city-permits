@@ -1348,6 +1348,18 @@ ul {
   color: var(--cp-text-2);
 }
 
+.cp-project-count strong,
+.cp-past-title {
+  font-weight: 500;
+  color: var(--cp-text);
+}
+
+/* Starts where the permits' text does, like .cp-past-header. */
+.cp-project-count--heading {
+  margin: 0;
+  padding: 0 12px 8px;
+}
+
 .cp-project-body {
   margin-top: 12px;
 }
@@ -1414,7 +1426,6 @@ ul {
 .cp-past-title {
   font-size: 13px;
   line-height: 24px;
-  color: var(--cp-text-2);
 }
 
 .cp-past-list {
