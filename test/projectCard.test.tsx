@@ -95,13 +95,13 @@ describe('project card (story 29)', () => {
     expect(cards().map((c) => !c.querySelector<HTMLElement>('.cp-project-body')!.hidden)).toEqual([true, false, false, false]);
     expect(text(cards()[1], '.cp-project-stage')).toMatch(/^Filed /);
     fireEvent.click(toggle(cards()[3]));
-    expect(nested(cards()[3]).map((n) => n.textContent)).toEqual([expect.stringContaining('Plumbing · Expires Feb 16, 2027')]);
+    expect(nested(cards()[3]).map((n) => n.textContent)).toEqual([expect.stringContaining('Plumbing Expires Feb 16, 2027')]);
   });
 
   it('a closed permit shows its work type and expiration; open, everything', () => {
     sheet(parcelOf('3054840001'));
     const permit = nested(cards()[0]).find((n) => n.textContent!.startsWith('Sprinklers'))!;
-    expect(text(permit, '.cp-permit-title')).toBe('Sprinklers · Expires Dec 25, 2026');
+    expect(text(permit, '.cp-permit-title')).toBe('Sprinklers Expires Dec 25, 2026');
     fireEvent.click(permit.querySelector('button')!);
     for (const label of ['Work Status', 'Issued', 'Expires', 'Filing Reason', 'Job Description', 'Work Permit', 'Tracking Number', 'Sequence Number']) {
       expect(permit.textContent).toContain(label);
@@ -130,7 +130,7 @@ describe('project card (story 29)', () => {
     const shed = cards()[1];
     fireEvent.click(toggle(shed));
     fireEvent.click(nested(shed)[0].querySelector('button')!);
-    expect(text(nested(shed)[0], '.cp-permit-title')).toBe('Active permit · Expires Mar 7, 2027');
+    expect(text(nested(shed)[0], '.cp-permit-title')).toBe('Active permit Expires Mar 7, 2027');
     expect(nested(shed)[0].textContent).not.toContain('Tracking Number');
     fireEvent.click(toggle(shed));
     fireEvent.click(toggle(shed));

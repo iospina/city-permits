@@ -70,14 +70,14 @@ function ProjectIcon({ project }: { project: Project }) {
 }
 
 /** "a · b · c", breaking only between items, never inside "497,823 sq ft". */
-function Items({ items }: { items: string[] }) {
+function Items({ items, strongFirst = false }: { items: string[]; strongFirst?: boolean }) {
   return (
     <>
       {items.map((item, i) => (
         <Fragment key={item}>
           {i > 0 && ' '}
           <span className="cp-project-item">
-            {item}
+            {strongFirst && i === 0 ? <strong>{item}</strong> : item}
             {i < items.length - 1 && ' ·'}
           </span>
         </Fragment>
@@ -199,10 +199,7 @@ export default function ProjectCard({
   const [openings, setOpenings] = useState(0);
   const single = project && permits.length === 1 ? permits[0] : null;
   const singlePast = project && finished && past.length === 1 ? past[0] : null;
-  const counts = [finished ? pastCount(past.length) : permitCount(permits.length)];
-  if (single && expiresText(single.permit)) counts.push(expiresText(single.permit));
-  if (singlePast) counts.push(...pastDates(singlePast));
-
+  const dates = single ? [expiresText(single.permit)].filter(Boolean) : singlePast ? pastDates(singlePast) : [];
   const toggle = () => {
     setOpen(!open);
     if (open) return;
@@ -241,9 +238,6 @@ export default function ProjectCard({
               <Items items={project.stage} />
             </p>
           )}
-          <p className="cp-project-count">
-            <Items items={counts} />
-          </p>
         </div>
         <button
           type="button"
@@ -261,6 +255,12 @@ export default function ProjectCard({
           </span>
         </button>
       </div>
+
+      {/* Heads the list of permits, lined up with their cards and with the
+          past permits' heading; in the same place when the project is closed. */}
+      <p className="cp-project-count">
+        <Items items={[finished ? pastCount(past.length) : permitCount(permits.length), ...dates]} strongFirst />
+      </p>
 
       <div className="cp-project-body" hidden={!open}>
         {permits.map(({ permit, index }) => (

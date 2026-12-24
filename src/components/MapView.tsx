@@ -487,8 +487,8 @@ export function syncSavedMarkerVisibility(
 
 /**
  * A saved place's marker: a round button with a filled bookmark (no check:
- * that's for the list and the sheet), in the Saved orange of the list's
- * bookmark circle. Selected: larger, solid orange (story 27).
+ * that's for the list and the sheet), solid orange. Selected: larger,
+ * in the colors of the sheet's Saved pill (story 27).
  */
 export function createSavedMarkerElement(label: string, selected: boolean): HTMLButtonElement {
   const el = document.createElement('button');

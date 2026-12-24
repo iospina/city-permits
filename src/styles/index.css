@@ -46,11 +46,13 @@
   --cp-tile-saved: #ffe5cc;
   --cp-tile-saved-hover: #ffd8b3;
   --cp-saved-text: #b02f00; /* 5.3:1 on --cp-tile-saved */
-  /* Saved place marker on the map (story 27): the list's bookmark circle,
-     made opaque (dark mode's tile is translucent over the sheet). */
-  --cp-marker-saved: #ffe5cc;
-  --cp-saved-ui: #c93400;
-  --cp-on-saved: #ffffff;
+  /* Saved place markers on the map (story 27) and the Saved button's count:
+     Apple system orange, like the clusters. */
+  --cp-marker-saved: #ff9500;
+  --cp-on-marker-saved: #ffffff;
+  /* The open one takes the sheet's Saved pill colors, made opaque (dark
+     mode's tile is translucent over the sheet). */
+  --cp-marker-selected: #ffe5cc;
   /* Story 25 summary card: Building Reports' gradient, blue to warm. */
   --cp-summary-from: #CFD9E6;
   --cp-summary-to: #FBF6EE;
@@ -116,9 +118,9 @@
     --cp-tile-saved-hover: rgba(255, 159, 10, 0.3);
     --cp-saved-text: #ff9f0a; /* 5:1 on --cp-tile-saved over the sheet */
     /* --cp-tile-saved over the sheet (#202124), opaque. */
-    --cp-marker-saved: #513d1e;
-    --cp-saved-ui: #ff9f0a;
-    --cp-on-saved: #202124;
+    --cp-marker-selected: #513d1e;
+    --cp-marker-saved: #ff9f0a;
+    --cp-on-marker-saved: #000000;
     --cp-summary-from: #2B3442;
     --cp-summary-to: #3A342C;
     /* Apple's dark variants. Its dark teal is light: black icon on it. */
@@ -506,8 +508,8 @@ ul {
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--cp-saved-ui);
-  color: var(--cp-on-saved);
+  background: var(--cp-marker-saved);
+  color: var(--cp-on-marker-saved);
   font: 600 11px/18px 'Roboto', system-ui, sans-serif;
   text-align: center;
   box-shadow: 0 0 0 2px var(--cp-surface);
@@ -803,10 +805,6 @@ ul {
 
 .cp-icon-btn:focus-visible {
   box-shadow: 0 0 0 2px var(--cp-focus);
-}
-
-.cp-icon-btn--active {
-  color: var(--cp-saved-ui);
 }
 
 .cp-sheet-address {
@@ -1342,16 +1340,29 @@ ul {
   white-space: nowrap;
 }
 
-.cp-project-stage,
-.cp-project-count {
+.cp-project-stage {
   margin: 4px 0 0;
   font-size: 13px;
   line-height: 1.4;
   color: var(--cp-text-2);
 }
 
+.cp-project-count strong,
+.cp-past-title {
+  font-weight: 500;
+  color: var(--cp-text);
+}
+
+/* Starts at the permit cards' edge and the icon's, like .cp-past-header. */
+.cp-project-count {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cp-text-2);
+}
+
 .cp-project-body {
-  margin-top: 12px;
+  margin-top: 8px;
 }
 
 .cp-section-totals {
@@ -1410,13 +1421,13 @@ ul {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 4px 12px;
+  /* The chevron stays under the permits' own. */
+  padding: 4px 12px 4px 0;
 }
 
 .cp-past-title {
   font-size: 13px;
   line-height: 24px;
-  color: var(--cp-text-2);
 }
 
 .cp-past-list {
@@ -1425,13 +1436,6 @@ ul {
 
 .cp-permit-nested-body {
   margin-top: 8px;
-}
-
-/* "Plumbing · Expires Dec 25, 2026". The dot sits in a gutter at the left of
-   the date, and the row is shifted so that gutter is clipped at the start of
-   a line: when the date wraps, no dot is left on either line. */
-.cp-permit-title--closed {
-  overflow: hidden;
 }
 
 /* Read by screen readers, not shown. */
@@ -1445,29 +1449,16 @@ ul {
   white-space: nowrap;
 }
 
+/* "Plumbing" over "Expires Dec 25, 2026". */
 .cp-permit-title-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  margin-left: -11px;
-}
-
-.cp-permit-title-line > * {
   position: relative;
-  padding-left: 11px;
+  display: flex;
+  flex-direction: column;
 }
 
 .cp-permit-expires {
   font-size: 13px;
   color: var(--cp-text-2);
-  white-space: nowrap;
-}
-
-.cp-permit-dot {
-  position: absolute;
-  left: 0;
-  width: 11px;
-  text-align: center;
 }
 
 /* Title and tag in one text flow (story 20). */
@@ -1592,6 +1583,18 @@ ul {
   font-size: 13px;
   color: var(--cp-text);
   text-align: right;
+}
+
+/* The value stays at the right while it fits beside its label in one line; if
+   not, it takes the next line whole, from the left, like the job description. */
+.cp-permit-field--wrap {
+  flex-wrap: wrap;
+}
+
+.cp-permit-field--wrap .cp-permit-value {
+  text-align: left;
+  line-height: 1.5;
+  word-break: break-word;
 }
 
 /* Column layout for job description */
@@ -2103,9 +2106,8 @@ ul {
 }
 
 /* ---- Saved places on the map (story 27) ------------------------------------
-   The Saved Places list's bookmark circle, as a map marker: a filled
-   bookmark (the check stays in the list and sheet) in the Saved orange. Selected: larger, solid
-   orange. */
+   A filled bookmark (the check stays in the list and sheet) on solid orange.
+   Selected: larger, in the colors of the sheet's Saved pill. */
 .cp-saved-marker {
   width: 32px;
   height: 32px;
@@ -2115,7 +2117,7 @@ ul {
   display: grid;
   place-items: center;
   background: var(--cp-marker-saved);
-  color: var(--cp-saved-text);
+  color: var(--cp-on-marker-saved);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
   cursor: pointer;
   z-index: 1;
@@ -2129,8 +2131,8 @@ ul {
 .cp-saved-marker--selected {
   width: 40px;
   height: 40px;
-  background: var(--cp-saved-ui);
-  color: var(--cp-on-saved);
+  background: var(--cp-marker-selected);
+  color: var(--cp-saved-text);
   z-index: 2;
 }
 
