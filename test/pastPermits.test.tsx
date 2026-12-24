@@ -76,8 +76,8 @@ describe('4005680043: every past permit belongs to an active project', () => {
     expect(pastRows(building).map((r) => text(r, '.cp-permit-title'))).toEqual([
       'Structural Sep 2023 to Dec 2023',
       'General Construction Jul 2023 to Dec 2023',
-      'Foundation Jul 2023 · Signed off',
-      'Support of Excavation May 2023 · Signed off',
+      'Foundation Issued Jul 2023 · Signed off',
+      'Support of Excavation Issued May 2023 · Signed off',
       'Foundation May 2023 to Dec 2023',
       'Foundation Feb 2023 to Dec 2023',
       'Foundation Jun 2022 to Oct 2026',
@@ -217,8 +217,8 @@ it('dates of a past permit', () => {
   const d = (o: Partial<Permit>) =>
     pastDates({ permitStatus: 'Permit Issued', issuedDate: '2023-09-08', expiredDate: '2023-12-18', ...o } as Permit).join(' · ');
   expect(d({})).toBe('Sep 2023 to Dec 2023');
-  expect(d({ permitStatus: 'Signed-off' })).toBe('Sep 2023 · Signed off');
-  expect(d({ expiredDate: '2023-09-30' })).toBe('Sep 2023');
+  expect(d({ permitStatus: 'Signed-off' })).toBe('Issued Sep 2023 · Signed off');
+  expect(d({ expiredDate: '2023-09-30' })).toBe('Issued Sep 2023');
   expect(d({ issuedDate: '' })).toBe('Expired Dec 2023');
   expect(d({ issuedDate: '', permitStatus: 'Signed-off' })).toBe('Signed off');
 });

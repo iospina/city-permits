@@ -376,15 +376,16 @@ export function groupPastPermits(
 }
 
 /**
- * "Sep 2023 to Dec 2023", or "Jul 2023 · Signed off". Issue and expiration
+ * "Sep 2023 to Dec 2023", or "Issued Jul 2023 · Signed off": alone, the date
+ * would read as the sign-off's. Issue and expiration
  * are the two dates DOB records; neither says when the work ended.
  */
 export function pastDates(p: Permit): string[] {
   const issued = isDay(p.issuedDate) ? monthYear(p.issuedDate) : '';
-  if (p.permitStatus === 'Signed-off') return [issued, 'Signed off'].filter(Boolean);
+  if (p.permitStatus === 'Signed-off') return [issued && `Issued ${issued}`, 'Signed off'].filter(Boolean);
   const expired = isDay(p.expiredDate) ? monthYear(p.expiredDate) : '';
   if (issued && expired && issued !== expired) return [`${issued} to ${expired}`];
-  if (issued) return [issued];
+  if (issued) return [`Issued ${issued}`];
   return expired ? [`Expired ${expired}`] : [];
 }
 
