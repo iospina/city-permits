@@ -1360,8 +1360,18 @@ ul {
   color: var(--cp-text-2);
 }
 
+/* Two headings with nothing open between them sit closer together. */
 .cp-project-header + .cp-permits-header {
-  margin-top: 4px;
+  margin-top: 2px;
+}
+
+.cp-project-body[hidden] + .cp-past {
+  margin-top: -6px;
+}
+
+.cp-project-card:has(> :last-child .cp-past-list[hidden]),
+.cp-project-card:has(> .cp-project-body[hidden]:last-child) {
+  padding-bottom: 6px;
 }
 
 .cp-section-totals {
@@ -1423,7 +1433,7 @@ ul {
   justify-content: space-between;
   gap: 8px;
   /* 44px tall to tap. The chevron stays over the permits' own. */
-  padding: 8px 12px 8px 0;
+  padding: 10px 12px 10px 0;
 }
 
 .cp-past-title {
