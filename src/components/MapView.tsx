@@ -372,25 +372,14 @@ export default function MapView({
   }, []);
 
   // ---- Update GeoJSON source when parcels or selection changes ------------
-  // Race-condition safe: if the map style isn't loaded yet the update is
-  // queued for the load event (the load handler uses parcelsRef so it will
-  // pick up the latest data regardless).
+  // Before the style loads there is no source yet, and nothing to do:
+  // addParcelLayers creates it from the refs, which hold the latest data.
+  // Don't gate this on isStyleLoaded(): it is also false while tiles or a
+  // previous setData are loading, after 'load' has already fired, and an
+  // update left waiting for that event never ran (a map with no points).
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    const update = () => {
-      const source = map.getSource(SOURCE_ID) as mapboxgl.GeoJSONSource | undefined;
-      if (source) {
-        source.setData(buildGeoJSON(parcels, selectedParcelId, savedParcelIds));
-      }
-    };
-
-    if (map.isStyleLoaded()) {
-      update();
-    } else {
-      map.once('load', update);
-    }
+    const source = mapRef.current?.getSource(SOURCE_ID) as mapboxgl.GeoJSONSource | undefined;
+    source?.setData(buildGeoJSON(parcels, selectedParcelId, savedParcelIds));
   }, [parcels, selectedParcelId, savedParcelIds]);
 
   // ---- User location marker (HTML Marker — not part of clustering) --------
