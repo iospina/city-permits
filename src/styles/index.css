@@ -1561,16 +1561,16 @@ ul {
   margin-right: 12px;
 }
 
-/* Ran out without DOB recording a sign-off. */
-.cp-permit-label--expired {
-  font-weight: 700;
-  color: var(--cp-danger);
-}
-
 .cp-permit-value {
   font-size: 13px;
   color: var(--cp-text);
   text-align: right;
+}
+
+/* Ran out without DOB recording a sign-off. */
+.cp-permit-value--expired {
+  font-weight: 700;
+  color: var(--cp-danger);
 }
 
 /* The value stays at the right while it fits beside its label in one line; if

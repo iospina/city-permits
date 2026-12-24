@@ -94,7 +94,7 @@ describe('4005680043: every past permit belongs to an active project', () => {
     for (const label of ['Work Status', 'Issued', 'Expired', 'Filing Reason', 'Work Permit', 'Tracking Number']) {
       expect(row.textContent).toContain(label);
     }
-    expect(text(row, '.cp-permit-label--expired')).toBe('Expired');
+    expect(row.querySelector('.cp-permit-value--expired')).not.toBeNull();
   });
 
   it('a project with one active permit: its card, then the closed line', () => {

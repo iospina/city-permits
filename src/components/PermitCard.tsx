@@ -74,8 +74,8 @@ function SuffixTooltip({ suffix, label }: { suffix: string; label: string }) {
  * History status (stories 14, 20, 21). Shown once, in the Work Status row, in
  * DOB's own words. DOB has two statuses:
  *   Permit Issued past its expiry: "Permit Issued" in plain text, as for
- *     active permits; the date's label reads "Expired" in bold red instead of
- *     "Expires" (December 24). DOB never recorded the work as closed out, so
+ *     active permits; the date is in bold red and its label reads "Expired"
+ *     instead of "Expires" (December 24). DOB never recorded the work as closed out, so
  *     it's worth asking about.
  *   Signed-off: green tag with a check, closed out properly.
  * Anything else DOB may add later shows as-is in neutral. Filled icons for
@@ -136,10 +136,10 @@ function SummaryFields({ permit, projectDescription }: { permit: Permit; project
         <span className="cp-permit-value">{formatDate(permit.issuedDate)}</span>
       </div>
       <div className="cp-permit-field">
-        <span className={`cp-permit-label${expiredUnsigned ? ' cp-permit-label--expired' : ''}`}>
-          {expiredUnsigned ? 'Expired' : 'Expires'}
+        <span className="cp-permit-label">{expiredUnsigned ? 'Expired' : 'Expires'}</span>
+        <span className={`cp-permit-value${expiredUnsigned ? ' cp-permit-value--expired' : ''}`}>
+          {formatDate(permit.expiredDate)}
         </span>
-        <span className="cp-permit-value">{formatDate(permit.expiredDate)}</span>
       </div>
       <div className="cp-permit-field">
         <span className="cp-permit-label">Filing Reason</span>

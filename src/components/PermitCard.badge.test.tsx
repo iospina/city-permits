@@ -38,15 +38,15 @@ describe('Permit status in the Work Status row (stories 14, 20, 21)', () => {
     render(<PermitCard permit={{ ...base, isActive: true }} />);
     expect(badge()).toBeNull();
     expect(row('Work Status').querySelector('.cp-permit-value')!.textContent).toBe('Permit Issued');
-    expect(document.querySelector('.cp-permit-label--expired')).toBeNull();
+    expect(document.querySelector('.cp-permit-value--expired')).toBeNull();
   });
 
-  it('expired: plain "Permit Issued", and the date labelled Expired in red', () => {
+  it('expired: plain "Permit Issued", and the date in red, labelled Expired', () => {
     render(<PermitCard permit={base} />);
     expect(row('Work Status').querySelector('.cp-permit-badge')).toBeNull();
     expect(row('Work Status').querySelector('.cp-permit-value')!.textContent).toBe('Permit Issued');
     expect(row('Expires')).toBeUndefined();
-    expect(row('Expired').querySelector('.cp-permit-label--expired')).not.toBeNull();
+    expect(row('Expired').querySelector('.cp-permit-value--expired')).not.toBeNull();
     expect(row('Expired').querySelector('.cp-permit-value')!.textContent).toBe('Dec 14, 2026');
     expect(badge()).toBeNull();
   });
@@ -56,7 +56,7 @@ describe('Permit status in the Work Status row (stories 14, 20, 21)', () => {
     const tag = row('Work Status').querySelector('.cp-permit-badge')!;
     expect(tag.textContent).toBe('check_circleSigned-off');
     expect(tag.classList.contains('cp-permit-badge--signed-off')).toBe(true);
-    expect(document.querySelector('.cp-permit-label--expired')).toBeNull();
+    expect(document.querySelector('.cp-permit-value--expired')).toBeNull();
   });
 
   it('no tag next to the title', () => {
