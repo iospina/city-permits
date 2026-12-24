@@ -57,7 +57,7 @@ describe('4005680043: every past permit belongs to an active project', () => {
     ]);
     for (const c of built) {
       expect(c.querySelector<HTMLElement>('.cp-past-list')!.hidden).toBe(true);
-      expect(c.querySelector('.cp-project-body')!.lastElementChild!.className).toBe('cp-past');
+      expect(c.lastElementChild!.className).toBe('cp-past');
     }
     expect(text(built[0], '.cp-project-count')).toBe('3 active permits');
   });
@@ -71,7 +71,7 @@ describe('4005680043: every past permit belongs to an active project', () => {
   it('opening the line lists them newest first and fires past_permits_expanded once', () => {
     sheet(parcelOf('4005680043'));
     const [building] = cards("What's Being Built Here");
-    fireEvent.click(building.querySelector('.cp-past-header button')!);
+    fireEvent.click(building.querySelector('.cp-past .cp-permits-header button')!);
     expect(building.querySelector<HTMLElement>('.cp-past-list')!.hidden).toBe(false);
     expect(pastRows(building).map((r) => text(r, '.cp-permit-title'))).toEqual([
       'Structural Sep 2023 to Dec 2023',
@@ -100,8 +100,8 @@ describe('4005680043: every past permit belongs to an active project', () => {
   it('a project with one active permit: its card, then the closed line', () => {
     sheet(parcelOf('4005680043'));
     const fence = cards("What's Being Built Here").find((c) => text(c, '.cp-project-title') === 'Construction fence')!;
-    const body = [...fence.querySelector('.cp-project-body')!.children].map((e) => e.className);
-    expect(body).toEqual(['cp-permit-card cp-permit-card--nested', 'cp-past']);
+    const body = [...fence.children].slice(-2).map((e) => e.className);
+    expect(body).toEqual(['cp-project-body', 'cp-past']);
   });
 
   it('past permits of the type the title says show only their dates, and tell screen readers the type', () => {
@@ -136,7 +136,7 @@ describe('Permit History keeps finished projects', () => {
 
     fireEvent.click(section('Permit History')!.querySelector('.cp-section-header')!);
     expect(events(AnalyticsEvents.PERMIT_HISTORY_EXPANDED)).toEqual([{ parcelId: '1016330013' }]);
-    fireEvent.click(finished[0].querySelector('.cp-project-header button')!);
+    fireEvent.click(finished[0].querySelector('.cp-permits-header button')!);
     expect(events(AnalyticsEvents.PAST_PERMITS_EXPANDED)).toEqual([
       { bbl: '1016330013', job_type: 'Alteration', past_count: 6 },
     ]);
@@ -167,7 +167,7 @@ describe('Permit History keeps finished projects', () => {
     expect(text(last, '.cp-project-title')).toBe('Other permits');
     expect(text(last, '.cp-project-description')).toBe("Their project filing isn't in DOB's public data.");
     expect(last.querySelector('.cp-project-icon')).toBeNull();
-    fireEvent.click(last.querySelector('.cp-project-header button')!);
+    fireEvent.click(last.querySelector('.cp-permits-header button')!);
     expect(events(AnalyticsEvents.PAST_PERMITS_EXPANDED)).toEqual([
       { bbl: '5012200015', job_type: null, past_count: pastRows(last).length },
     ]);

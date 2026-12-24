@@ -608,14 +608,13 @@ export default function ParcelDetailSheet({
             {activeOpen && (
               <div className="cp-section-body cp-section-animate">
                 {parcel.activePermits.length > 0 ? (
-                  permitGroups.map((group, i) => (
+                  permitGroups.map((group) => (
                     <ProjectCard
                       key={`${parcel.bbl}-${group.project?.jobNumber ?? 'other'}`}
                       bbl={parcel.bbl}
                       group={group}
                       past={group.project ? pastPermits.byProject.get(group.project.jobNumber) : undefined}
                       hasProjects={Boolean(firstProject)}
-                      defaultOpen={i === 0}
                       onProjectExpand={inviteUnder}
                       afterProject={inviteIfAfter}
                       onPermitExpand={inviteUnder}

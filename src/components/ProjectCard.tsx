@@ -13,7 +13,9 @@
 // Closed content stays in the markup, hidden, so the server HTML has it.
 //
 // Every card reads the same way: the icon, title and description are the
-// project's, and permits are always cards inside it, even when there is one.
+// project's, always in view, and permits are always cards inside it, even
+// when there is one. Active and past permits each open from their own heading,
+// both closed at first; the project itself doesn't open or close.
 // ---------------------------------------------------------------------------
 
 import { Fragment, useState, type ReactNode } from 'react';
@@ -147,7 +149,7 @@ function PastPermits({
   };
   return (
     <div className="cp-past">
-      <div className="cp-past-header cp-card-toggle">
+      <div className="cp-permits-header cp-card-toggle">
         <span className="cp-past-title">{label}</span>
         <ChevronButton open={open} label={`${open ? 'Hide' : 'Show'} ${label} for ${project.title}`} onClick={toggle} />
       </div>
@@ -168,8 +170,7 @@ interface ProjectCardProps {
   detailsInHtml?: boolean;
   /** Whether the parcel has any project: names and aligns the "other" card. */
   hasProjects: boolean;
-  defaultOpen: boolean;
-  /** The project was tapped open. */
+  /** The project's permits were tapped open. */
   onProjectExpand?: (jobNumber: string) => void;
   /** Content to put after its permits (the research invite). */
   afterProject?: (jobNumber: string) => ReactNode;
@@ -185,18 +186,18 @@ export default function ProjectCard({
   past = [],
   detailsInHtml,
   hasProjects,
-  defaultOpen,
   onProjectExpand,
   afterProject,
   onPermitExpand,
   afterPermit,
 }: ProjectCardProps) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(false);
   const finished = permits.length === 0;
   const title = project?.title ?? (hasProjects || finished ? 'Other permits' : 'Active permits');
   const description = project ? cardDescription(project, [...permits.map((p) => p.permit), ...past]) : '';
   // Counted so a project's only active permit opens along with it.
   const [openings, setOpenings] = useState(0);
+  const count = finished ? pastCount(past.length) : permitCount(permits.length);
   const single = project && permits.length === 1 ? permits[0] : null;
   const singlePast = project && finished && past.length === 1 ? past[0] : null;
   const dates = single ? [expiresText(single.permit)].filter(Boolean) : singlePast ? pastDates(singlePast) : [];
@@ -217,7 +218,7 @@ export default function ProjectCard({
 
   return (
     <div className="cp-project-card">
-      <div className={`cp-project-header cp-card-toggle${!project && hasProjects ? ' cp-project-header--no-icon' : ''}`}>
+      <div className={`cp-project-header${!project && hasProjects ? ' cp-project-header--no-icon' : ''}`}>
         {project && <ProjectIcon project={project} />}
         <div className="cp-project-text">
           <h3 className="cp-project-title">{title}</h3>
@@ -239,28 +240,16 @@ export default function ProjectCard({
             </p>
           )}
         </div>
-        <button
-          type="button"
-          className="cp-permit-chevron"
-          onClick={toggle}
-          aria-expanded={open}
-          aria-label={`${open ? 'Hide' : 'Show'} permits for ${title}`}
-        >
-          <span
-            className="material-symbols-outlined"
-            aria-hidden="true"
-            style={{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }}
-          >
-            expand_more
-          </span>
-        </button>
       </div>
 
-      {/* Heads the list of permits, lined up with their cards and with the
-          past permits' heading; in the same place when the project is closed. */}
-      <p className="cp-project-count">
-        <Items items={[finished ? pastCount(past.length) : permitCount(permits.length), ...dates]} strongFirst />
-      </p>
+      {/* Heads the list of permits and opens it, lined up with their cards and
+          with the past permits' heading. */}
+      <div className="cp-permits-header cp-card-toggle">
+        <p className="cp-project-count">
+          <Items items={[count, ...dates]} strongFirst />
+        </p>
+        <ChevronButton open={open} label={`${open ? 'Hide' : 'Show'} ${count} for ${title}`} onClick={toggle} />
+      </div>
 
       <div className="cp-project-body" hidden={!open}>
         {permits.map(({ permit, index }) => (
@@ -277,13 +266,14 @@ export default function ProjectCard({
           </Fragment>
         ))}
         {!finished && project && afterProject?.(project.jobNumber)}
-        {finished ? (
+        {finished && (
           <PastList permits={past} project={project} description={description} detailsInHtml={detailsInHtml} />
-        ) : (
-          project && past.length > 0 && <PastPermits bbl={bbl} project={project} description={description} permits={past} />
         )}
         {finished && project && afterProject?.(project.jobNumber)}
       </div>
+      {!finished && project && past.length > 0 && (
+        <PastPermits bbl={bbl} project={project} description={description} permits={past} />
+      )}
     </div>
   );
 }

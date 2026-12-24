@@ -32,7 +32,7 @@ const sheet = (parcel: Parcel) =>
   render(<ParcelDetailSheet parcel={parcel} source="map" saved={false} onClose={() => {}} onBookmarkToggle={() => {}} />);
 const cards = () => [...document.querySelectorAll('.cp-project-card')];
 const nested = (el: Element) => [...el.querySelectorAll('.cp-permit-card--nested')];
-const toggle = (card: Element) => card.querySelector('.cp-project-header button')!;
+const toggle = (card: Element) => card.querySelector('.cp-permits-header button')!;
 const summaryOf = (els: Element[]) =>
   els.map((c) => [
     text(c, '.cp-project-title'),
@@ -90,9 +90,9 @@ describe('project card (story 29)', () => {
     expect(text(cards()[3], '.cp-project-description')).toBe("Their project filing isn't in DOB's public data.");
   });
 
-  it('several projects: the first opens, the rest start closed and keep their header', () => {
+  it('every project starts closed and keeps its header', () => {
     sheet(parcelOf('3054840001'));
-    expect(cards().map((c) => !c.querySelector<HTMLElement>('.cp-project-body')!.hidden)).toEqual([true, false, false, false]);
+    expect(cards().map((c) => !c.querySelector<HTMLElement>('.cp-project-body')!.hidden)).toEqual([false, false, false, false]);
     expect(text(cards()[1], '.cp-project-stage')).toMatch(/^Filed /);
     fireEvent.click(toggle(cards()[3]));
     expect(nested(cards()[3]).map((n) => n.textContent)).toEqual([expect.stringContaining('Plumbing Expires Feb 16, 2027')]);
@@ -170,6 +170,17 @@ describe('project card (story 29)', () => {
     expect(
       vi.mocked(track).mock.calls.filter(([n]) => n === AnalyticsEvents.RESEARCH_INVITE_SHOWN),
     ).toHaveLength(1);
+  });
+
+  it('has no chevron of its own: active and past permits open separately', () => {
+    sheet(parcelOf('4006680005'));
+    const [card] = cards();
+    expect(card.querySelector('.cp-project-header button')).toBeNull();
+    const button = toggle(card);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(button);
+    expect(card.querySelector<HTMLElement>('.cp-project-body')!.hidden).toBe(false);
+    expect(card.querySelector<HTMLElement>('.cp-past-list')?.hidden ?? true).toBe(true);
   });
 
   it('a single permit whose type the title doesn’t say keeps its work type', () => {

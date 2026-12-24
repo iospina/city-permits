@@ -140,8 +140,7 @@ export const AnalyticsEvents = {
    */
   PROJECT_CARD_SHOWN: 'project_card_shown',
   /**
-   * Someone tapped a project open, in either section; not the first card,
-   * which starts open. { bbl, job_type (DOB's), active_count,
+   * Someone tapped a project's permits open, in either section. { bbl, job_type (DOB's), active_count,
    * permit_auto_opened: its only active permit opened along with it }
    */
   PROJECT_CARD_EXPANDED: 'project_card_expanded',
