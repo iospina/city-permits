@@ -246,7 +246,7 @@ export function ChevronButton({ open, label, onClick }: { open: boolean; label: 
 }
 
 /** "Expires Dec 25, 2026", or '' when DOB has no date. */
-export function expiresText(permit: Permit): string {
+function expiresText(permit: Permit): string {
   return permit.expiredDate ? `Expires ${formatDate(permit.expiredDate)}` : '';
 }
 
@@ -261,9 +261,8 @@ export function expiresText(permit: Permit): string {
  * nothing: a past one shows just its dates, with the work type for screen
  * readers.
  *
- * only: the one permit under its heading. The heading opens and closes it and
- * has its dates, so the card has no chevron, and a title only when the
- * project's doesn't say it.
+ * only: the one permit under its heading. The heading opens and closes it, so
+ * the card has no chevron, and a title only when the project's doesn't say it.
  * detailsInHtml: keep the closed details in the markup, hidden, so the server
  * HTML has them.
  */
