@@ -33,7 +33,7 @@
 
 import type { JobFiling, Parcel, Permit, Project } from '../types/index.js';
 import { isPermitActive } from './permitStatus.js';
-import { byWorkType, jobNumberOf, mergeRenewals, permitSignOff, signOffOf } from './projects.js';
+import { covers, jobNumberOf, mergeRenewals, permitSignOff, signOffOf } from './projects.js';
 
 /** Work type -> the noun used in the stage phrase. */
 const STAGE_NOUN: Record<string, string> = {
@@ -181,7 +181,8 @@ export function summarizeParcel(parcel: Parcel, now: Date = new Date()): string 
       : ` Permits run through ${monthYear(through)}.`
     : '';
 
-  const kinds = byWorkType(active);
+  // One entry per kind of work the permits cover.
+  const kinds = active.flatMap((p) => covers(p).map((workType) => ({ ...p, workType })));
   if (parcel.projects?.length) return `${projectOpening(parcel.projects, kinds)}${runs}`;
 
   const work = kinds.filter(isWork);

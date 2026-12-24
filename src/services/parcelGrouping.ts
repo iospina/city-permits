@@ -17,7 +17,7 @@
 import type { JobFiling, RawPermitRow, Permit, Parcel, ParcelPoint, Project } from '../types/index.js';
 import { isPermitActive } from './permitStatus.js';
 import { findVenueAliasByBbl } from './venueAliases.js';
-import { byWorkType, jobNumberOf, mergeRenewals, permitsState, projectFromFiling, sortProjects } from './projects.js';
+import { filedTypes, jobNumberOf, mergeRenewals, permitsState, projectFromFiling, sortProjects } from './projects.js';
 
 // ---- helpers ---------------------------------------------------------------
 
@@ -172,7 +172,7 @@ function projectsFrom(rows: RawPermitRow[], active: Permit[]): Project[] {
     .filter((f): f is NonNullable<typeof f> => Boolean(f && permits.has(f.job_number)))
     .map((f) => {
       const own = permits.get(f.job_number)!;
-      return projectFromFiling(f, byWorkType(own).map((p) => p.workType), permitsState(own));
+      return projectFromFiling(f, filedTypes(own), permitsState(own));
     })
     .filter((p): p is Project => p !== null);
   return sortProjects(projects);

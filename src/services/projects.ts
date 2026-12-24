@@ -364,21 +364,21 @@ function ownType(workPermit: string, types: string[]): string {
   return types[0] ?? '';
 }
 
-/**
- * What a permit's card is called: its kind of work, or all of them when it is
- * the only permit for the lot (-GC-CX, -FO-EA): "Foundation and Earth Work".
- */
-export function permitName(p: Permit): string {
+/** The kinds of work it covers, its own first: all only when one permit is for the lot (-GC-CX, -FO-EA). */
+export function covers(p: Permit): string[] {
   const others = (p.workTypes ?? []).filter((t) => t !== p.workType);
-  if (!others.length || !/-(CX|FO-EA)$/i.test(p.workPermit)) return p.workType || p.workPermitText || 'Permit';
-  const last = others.pop()!;
-  return `${[p.workType, ...others].join(', ')} and ${last}`;
+  return /-(CX|FO-EA)$/i.test(p.workPermit ?? '') ? [p.workType, ...others] : [p.workType];
 }
 
-/** One entry per kind of work, for what is said about the work itself. */
-export function byWorkType(permits: Permit[]): Permit[] {
-  return permits.flatMap((p) => (p.workTypes ?? [p.workType]).map((workType) => ({ ...p, workType })));
+/** What a permit's card is called: "Plumbing", "Foundation and Earth Work". */
+export function permitName(p: Permit): string {
+  const kinds = covers(p);
+  if (kinds.length === 1) return p.workType || p.workPermitText || 'Permit';
+  return `${kinds.slice(0, -1).join(', ')} and ${kinds.at(-1)}`;
 }
+
+/** Every kind of work its filing lists: what a project's title goes by. */
+export const filedTypes = (permits: Permit[]): string[] => permits.flatMap((p) => p.workTypes ?? [p.workType]);
 
 /**
  * One permit per permit number. DOB has a row per kind of work, and adds them
@@ -466,7 +466,7 @@ export function groupPastPermits(
     const project = filing
       ? projectFromFiling(
           filing,
-          byWorkType(permits).map((p) => p.workType),
+          filedTypes(permits),
           permitsState(permits),
         )
       : null;
