@@ -207,6 +207,8 @@ export default function MapView({
       style: MAP_THEMES[currentScheme()].style,
       center: NYC_CENTER,
       zoom: NYC_ZOOM,
+      // The points are drawn, not elements: search is the way in without a mouse.
+      locale: { 'Map.Title': 'Map of construction permits. To find a building, use search.' },
     });
 
     map.addControl(new mapboxgl.NavigationControl(), 'top-right');
@@ -414,6 +416,7 @@ export default function MapView({
     savedMarkersRef.current = savedPlaces.map((place) => {
       const selected = place.bbl === selectedParcelId;
       const el = createSavedMarkerElement(place.label, selected);
+      el.dataset.bbl = place.bbl;
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         onSavedPlaceClickRef.current?.(place.bbl);
@@ -482,6 +485,7 @@ export function syncSavedMarkerVisibility(
 export function createSavedMarkerElement(label: string, selected: boolean): HTMLButtonElement {
   const el = document.createElement('button');
   el.type = 'button';
+  el.setAttribute('role', 'button'); // or Mapbox makes it an image
   el.className = `cp-saved-marker${selected ? ' cp-saved-marker--selected' : ''}`;
   el.setAttribute('aria-label', `Saved place: ${label}`);
   el.title = label;

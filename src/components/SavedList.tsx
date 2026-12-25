@@ -31,6 +31,8 @@ interface SavedListProps {
   onClose: () => void;
   /** Holds the list's scroll position across openings (story 28). */
   scrollRef?: { current: number };
+  /** The place whose sheet just closed: its row gets focus back (story 33). */
+  returnToBbl?: string | null;
 }
 
 function activeCount(parcel: Parcel, now = new Date()): number {
@@ -56,6 +58,7 @@ export default function SavedList({
   onDelete,
   onClose,
   scrollRef,
+  returnToBbl = null,
 }: SavedListProps) {
   // The rows are the places saved when the list opened. Deleting one (after
   // confirming) takes its row out right away, like Apple Maps.
@@ -128,7 +131,22 @@ export default function SavedList({
     };
     // Once per opening of the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);  const [scrolled, setScrolled] = useState(false);
+  }, []);
+  // Back from a place's sheet: its row, once it has loaded, unless the person
+  // has moved on.
+  const returned = useRef(!returnToBbl);
+  const returnReady = returnToBbl ? rows[returnToBbl]?.status !== 'loading' && Boolean(rows[returnToBbl]) : false;
+  useEffect(() => {
+    if (returned.current || !returnReady) return;
+    returned.current = true;
+    const active = document.activeElement;
+    if (active && active !== document.body && !active.classList.contains('cp-sheet-address')) return;
+    sheetRef.current
+      ?.querySelector<HTMLElement>(`.cp-saved-row[data-bbl="${returnToBbl}"] .cp-saved-row-main`)
+      ?.focus({ preventScroll: true });
+  }, [returnReady, returnToBbl]);
+
+  const [scrolled, setScrolled] = useState(false);
 
   // "Delete from Places?" confirmation, anchored to the row's bookmark.
   const [confirmBbl, setConfirmBbl] = useState<string | null>(null);
@@ -164,7 +182,9 @@ export default function SavedList({
     // Keyboard users land on Delete; a tap doesn't draw a focus ring.
     if (confirmByKeyboard.current) deleteBtnRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setConfirmBbl(null);
+      if (e.key !== 'Escape') return;
+      setConfirmBbl(null);
+      anchorRef.current?.focus();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -186,15 +206,16 @@ export default function SavedList({
         <div className={`cp-sheet-bar${scrolled ? ' cp-sheet-bar--scrolled' : ''}`}>
           <div className="cp-sheet-title-row">
             <div className="cp-sheet-title-text">
-              <h2 className="cp-sheet-address">Saved Places</h2>
+              <h1 className="cp-sheet-address" id="cp-sheet-title" tabIndex={-1}>Saved Places</h1>
             </div>
             <button
               className="cp-icon-btn cp-icon-btn--filled"
+              data-cp-close=""
               aria-label="Close"
               title="Close"
               onClick={onClose}
             >
-              <span className="material-symbols-outlined">close</span>
+              <span className="material-symbols-outlined" aria-hidden="true">close</span>
             </button>
           </div>
         </div>
@@ -219,7 +240,7 @@ export default function SavedList({
                 const newCount = row.status === 'ok' ? row.newCount : 0;
                 const active = parcel ? activeCount(parcel) : 0;
                 return (
-                  <li key={bbl} className="cp-saved-row">
+                  <li key={bbl} className="cp-saved-row" data-bbl={bbl}>
                     <button
                       className="cp-saved-row-main"
                       disabled={row.status === 'loading'}
@@ -289,6 +310,8 @@ export default function SavedList({
                             className="cp-saved-confirm-delete"
                             onClick={() => {
                               setConfirmBbl(null);
+                              // Its row is gone: focus the list's title.
+                              sheetRef.current?.querySelector<HTMLElement>('.cp-sheet-address')?.focus({ preventScroll: true });
                               setRowIds((ids) => ids.filter((id) => id !== bbl));
                               onDelete(bbl);
                             }}

@@ -42,16 +42,18 @@ export default function PermitHistorySection({
 
   return (
     <div className="cp-section">
-      <button className="cp-section-header" onClick={toggle} aria-expanded={expanded}>
-        <span className="cp-section-title">Permit History</span>
-        <span
-          className="material-symbols-outlined cp-chevron"
-          aria-hidden="true"
-          style={{ transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)' }}
-        >
-          expand_more
-        </span>
-      </button>
+      <h2>
+        <button className="cp-section-header" onClick={toggle} aria-expanded={expanded}>
+          <span className="cp-section-title">Permit History</span>
+          <span
+            className="material-symbols-outlined cp-chevron"
+            aria-hidden="true"
+            style={{ transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)' }}
+          >
+            expand_more
+          </span>
+        </button>
+      </h2>
 
       <div className="cp-section-body cp-section-animate" hidden={!expanded}>
         {groups.map(({ project, permits }) => (

@@ -55,6 +55,13 @@ interface CityExplorerSwitcherProps {
 export default function CityExplorerSwitcher({ product }: CityExplorerSwitcherProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  /** Escape and the X give focus back to the button that opened it (story 33). */
+  function closeAndReturn() {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
 
   function toggleOpen() {
     setOpen((o) => {
@@ -72,7 +79,7 @@ export default function CityExplorerSwitcher({ product }: CityExplorerSwitcherPr
       }
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') closeAndReturn();
     }
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKey);
@@ -86,6 +93,7 @@ export default function CityExplorerSwitcher({ product }: CityExplorerSwitcherPr
     <div ref={containerRef} className="cx-switcher">
       {/* Trigger: apps (grid) icon */}
       <button
+        ref={triggerRef}
         type="button"
         onClick={toggleOpen}
         aria-haspopup="dialog"
@@ -107,7 +115,7 @@ export default function CityExplorerSwitcher({ product }: CityExplorerSwitcherPr
             <h2 className="cx-switcher-title">City Explorer</h2>
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={closeAndReturn}
               aria-label="Close City Explorer"
               className="cx-switcher-close"
             >
