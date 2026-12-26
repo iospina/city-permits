@@ -32,7 +32,7 @@
   --cp-linkedin: #0a66c2;
   --cp-system-blue: #007aff;
   --cp-danger: #b71c1c;
-  --cp-money: #008932; /* Apple's green, increased contrast: 4.5:1 on white (#34c759 is 2.2) */
+  --cp-money: #00752b; /* Apple's green, a shade darker: 4.9:1 on the gray card (#008932 is 3.8) */
 
   --cp-accent: #0b57d0;
   --cp-accent-hover: #0842a0;
@@ -51,6 +51,7 @@
      Apple system orange, like the clusters. */
   --cp-marker-saved: #ff9500;
   --cp-on-marker-saved: #ffffff;
+  --cp-on-saved-count: #000000; /* 9.5:1 on --cp-marker-saved */
   /* The open one takes the sheet's Saved pill colors, made opaque (dark
      mode's tile is translucent over the sheet). */
   --cp-marker-selected: #ffe5cc;
@@ -123,6 +124,7 @@
     --cp-marker-selected: #513d1e;
     --cp-marker-saved: #ff9f0a;
     --cp-on-marker-saved: #000000;
+    --cp-on-saved-count: #000000;
     --cp-summary-from: #2B3442;
     --cp-summary-to: #3A342C;
     /* Apple's dark variants. Its dark teal is light: black icon on it. */
@@ -217,13 +219,61 @@ button {
   cursor: pointer;
   border: none;
   background: none;
-  outline: none;
   -webkit-appearance: none;
   appearance: none;
 }
 
 ul {
   list-style: none;
+}
+
+/* ---- Focus (story 33) ----------------------------------------------------
+   Everything reached with the keyboard shows it. Taps and clicks don't. */
+
+:focus-visible {
+  outline: 2px solid var(--cp-focus);
+  outline-offset: 2px;
+}
+
+/* Full-bleed: the ring goes inside, or it would be cut off. */
+.cp-section-header:focus-visible {
+  outline-offset: -2px;
+}
+
+.mapboxgl-canvas:focus-visible {
+  outline-offset: -4px;
+}
+
+/* Focused by the app to be read aloud, not a control. */
+[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
+/* The field's ring goes around the whole bar, only when moving with Tab. */
+[data-keyboard] .cp-search-bar:has(.cp-search-input:focus) {
+  outline: 2px solid var(--cp-focus);
+  outline-offset: 2px;
+}
+
+/* Read by screen readers, not shown. */
+.cp-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Reduced motion: things appear in place. Only the loading ring still turns. */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.cp-search-spinner),
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* ---- App shell ----------------------------------------------------------- */
@@ -353,7 +403,7 @@ ul {
 }
 
 .cp-search-input::placeholder {
-  color: var(--cp-text-3);
+  color: var(--cp-text-2);
 }
 
 .cp-search-clear {
@@ -414,15 +464,30 @@ ul {
   width: 100%;
   padding: 12px 16px;
   text-align: left;
+  cursor: pointer;
   transition: background 120ms;
-}
-
-.cp-search-result-item + .cp-search-result-item {
-  border-top: 1px solid var(--cp-divider);
 }
 
 .cp-search-result-item:hover {
   background: var(--cp-fill);
+}
+
+/* The one the arrow keys are on. */
+.cp-search-result-item[aria-selected='true'] {
+  background: var(--cp-fill);
+  box-shadow: inset 0 0 0 2px var(--cp-focus);
+}
+
+.cp-search-result-item:first-child {
+  border-radius: 16px 16px 0 0;
+}
+
+.cp-search-result-item:last-child {
+  border-radius: 0 0 16px 16px;
+}
+
+.cp-search-result-item:only-child {
+  border-radius: 16px;
 }
 
 /* Two-line result layout */
@@ -475,10 +540,6 @@ ul {
   box-shadow: 0 3px 12px rgba(0, 0, 0, 0.25);
 }
 
-.cp-locate-btn:focus-visible {
-  box-shadow: 0 0 0 2px var(--cp-focus), 0 2px 8px rgba(0, 0, 0, 0.2);
-}
-
 .cp-locate-btn:active:not(:disabled) {
   background: var(--cp-fill-strong);
 }
@@ -511,7 +572,7 @@ ul {
   padding: 0 5px;
   border-radius: 999px;
   background: var(--cp-marker-saved);
-  color: var(--cp-on-marker-saved);
+  color: var(--cp-on-saved-count);
   font: 600 11px/18px 'Roboto', system-ui, sans-serif;
   text-align: center;
   box-shadow: 0 0 0 2px var(--cp-surface);
@@ -803,10 +864,6 @@ ul {
 
 .cp-icon-btn:hover {
   background: var(--cp-fill);
-}
-
-.cp-icon-btn:focus-visible {
-  box-shadow: 0 0 0 2px var(--cp-focus);
 }
 
 .cp-sheet-address {
@@ -1179,10 +1236,6 @@ ul {
   background: var(--cp-hover);
 }
 
-.cp-section-header:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--cp-focus);
-}
-
 .cp-section-header-static {
   cursor: default;
 }
@@ -1227,7 +1280,7 @@ ul {
 
 .cp-section-empty {
   font-size: 13px;
-  color: var(--cp-text-3);
+  color: var(--cp-text-2);
   padding: 8px 0;
 }
 
@@ -1455,17 +1508,6 @@ ul {
   margin-top: 8px;
 }
 
-/* Read by screen readers, not shown. */
-.cp-permit-title-line .cp-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 /* "Plumbing" over "Expires Dec 25, 2026". */
 .cp-permit-title-line {
   position: relative;
@@ -1634,6 +1676,10 @@ ul {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  /* 24px to tap around the 16px icon, without moving anything. */
+  width: 24px;
+  height: 24px;
+  margin: -4px;
   padding: 0;
   border: none;
   background: transparent;
@@ -1652,8 +1698,7 @@ ul {
 }
 
 .cp-suffix-tooltip-trigger:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--cp-focus);
+  outline-offset: -2px;
 }
 
 .cp-suffix-tooltip-trigger .material-symbols-outlined {
@@ -1908,10 +1953,6 @@ ul {
   background: var(--cp-fill-strong);
 }
 
-.cx-switcher-trigger:focus-visible {
-  box-shadow: 0 0 0 2px var(--cp-system-blue), 0 2px 8px rgba(0, 0, 0, 0.15);
-}
-
 /* Mobile dim backdrop (hidden on desktop). */
 .cx-switcher-backdrop {
   position: fixed;
@@ -2079,10 +2120,6 @@ ul {
 @media (min-width: 768px) {
   .cx-switcher-trigger {
     box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1),
-                inset 0 1px 0 var(--cp-glass-highlight);
-  }
-  .cx-switcher-trigger:focus-visible {
-    box-shadow: 0 0 0 2px var(--cp-system-blue), 0 2px 12px rgba(0, 0, 0, 0.1),
                 inset 0 1px 0 var(--cp-glass-highlight);
   }
 }

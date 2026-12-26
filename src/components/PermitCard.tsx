@@ -6,7 +6,7 @@
 // number. Cost, approval, location and description are the filing's.
 // ---------------------------------------------------------------------------
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Permit } from '../types';
 import { track, AnalyticsEvents } from '../services/analytics';
 import { resolveWorkPermitSuffix, formatCompany, formatSuffixTooltip } from '../utils/formatters';
@@ -19,7 +19,7 @@ import { pastDates, permitName } from '../services/projects';
  * Behaviour:
  *   - Hover (desktop) reveals the tooltip.
  *   - Tap (mobile) toggles it; tapping again or outside dismisses.
- *   - Keyboard focus (Tab) reveals it; blur hides.
+ *   - Keyboard focus (Tab) reveals it; blur or Escape hides.
  *
  * Rendered as a positioned <span> sibling to the trigger so it can float
  * above the surrounding row layout without disturbing the flex flow.
@@ -27,6 +27,14 @@ import { pastDates, permitName } from '../services/projects';
 function SuffixTooltip({ suffix, label }: { suffix: string; label: string }) {
   const [open, setOpen] = useState(false);
   const text = formatSuffixTooltip({ suffix, label });
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
 
   return (
     <span className="cp-suffix-tooltip">

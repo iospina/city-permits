@@ -42,6 +42,7 @@ import { setHydrating } from './services/hydration';
 import { useSavedParcels } from './hooks/useSavedParcels';
 import SavedList from './components/SavedList';
 import { useSheetHeightVar } from './hooks/useSheetHeightVar';
+import { useSheetFocus } from './hooks/useSheetFocus';
 import { useSavedPlaces } from './hooks/useSavedPlaces';
 import { markSeen, orderBySavedAt } from './services/savedMeta';
 import { track, AnalyticsEvents } from './services/analytics';
@@ -472,6 +473,8 @@ export default function App({ initialParcel = null }: AppProps = {}) {
 
   // ---- Saved buildings list (story 22) -------------------------------------
   const [savedListOpen, setSavedListOpen] = useState(false);
+  /** The place opened from the list, whose row gets focus back (story 33). */
+  const savedReturnRef = useRef<string | null>(null);
   const orderedSavedIds = useMemo(() => orderBySavedAt(savedParcelIds), [savedParcelIds]);
 
   // Opening a saved building's sheet, or saving the open one, records the
@@ -483,6 +486,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
 
   const handleOpenSavedList = useCallback(() => {
     track(AnalyticsEvents.SAVED_LIST_OPENED, { count: savedParcelIds.size });
+    savedReturnRef.current = null;
     setSavedListOpen(true);
   }, [savedParcelIds]);
 
@@ -704,6 +708,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
         had_new: newCount > 0,
         new_count: newCount,
       });
+      savedReturnRef.current = parcel.bbl;
       setSavedListOpen(false);
       setSelectedParcel(parcel);
       setSheetSource('saved_list');
@@ -736,21 +741,30 @@ export default function App({ initialParcel = null }: AppProps = {}) {
   const savedListScrollRef = useRef(0);
   const handleCloseSavedList = useCallback(() => {
     savedListScrollRef.current = 0;
+    savedReturnRef.current = null;
     setSavedListOpen(false);
   }, []);
 
   // Which sheet is open, if any; the credit line follows its height.
-  const appRef = useRef<HTMLDivElement>(null);
-  useSheetHeightVar(
-    appRef,
-    selectedParcel ? `p:${selectedParcel.parcelId}` : unavailableBbl ? `u:${unavailableBbl}` : savedListOpen ? 'saved' : null,
-  );
+  const appRef = useRef<HTMLElement>(null);
+  const sheetKey = selectedParcel
+    ? `p:${selectedParcel.parcelId}`
+    : unavailableBbl
+      ? `u:${unavailableBbl}`
+      : savedListOpen
+        ? 'saved'
+        : null;
+  useSheetHeightVar(appRef, sheetKey);
+  useSheetFocus(appRef, sheetKey, initialBblFromUrl);
 
   return (
-    <div
+    <main
       ref={appRef}
       className={`cp-app${selectedParcel || unavailableBbl || savedListOpen ? ' cp-app--sheet-open' : ''}`}
     >
+      {/* With a sheet open, its title is the page's main heading. */}
+      {!sheetKey && <h1 className="cp-sr-only">City Permits</h1>}
+
       {/* Map — always behind everything */}
       <MapView
         parcels={mappableParcels}
@@ -769,7 +783,15 @@ export default function App({ initialParcel = null }: AppProps = {}) {
            Desktop: repositioned by CSS to float top-left as a search container.
                     Slides off-screen when panel is open.
       ----------------------------------------------------------------------- */}
-      <div className={`cp-bottom-bar${selectedParcel || savedListOpen ? ' cp-bottom-bar--panel-open' : ''}`}>
+      {/* An open sheet covers it (or slides it off screen), so Tab and screen
+          readers skip it until the sheet closes (story 33). */}
+      <div
+        className={`cp-bottom-bar${selectedParcel || savedListOpen ? ' cp-bottom-bar--panel-open' : ''}`}
+        role="group"
+        aria-label="Search and saved places"
+        tabIndex={-1}
+        {...(sheetKey ? { inert: '' } : {})}
+      >
         <div className="cp-search-row">
           <SearchBar
             query={query}
@@ -808,6 +830,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
           >
             <span
               className="material-symbols-outlined"
+              aria-hidden="true"
               style={{
                 fontVariationSettings:
                   locateState === 'loading'
@@ -827,8 +850,12 @@ export default function App({ initialParcel = null }: AppProps = {}) {
       </div>
 
       {/* Loading / error indicators */}
-      {loading && <div className="cp-loading">Loading permits…</div>}
-      {error && <div className="cp-error">Error: {error}</div>}
+      {/* The wrappers are always there, so screen readers announce what appears in them. */}
+      <div role="status">
+        {loading && <div className="cp-loading">Loading permits…</div>}
+        {locateState === 'denied' && <span className="cp-sr-only">Location unavailable</span>}
+      </div>
+      <div role="alert">{error && <div className="cp-error">Error: {error}</div>}</div>
 
       {/* Parcel detail sheet — conditional */}
       {selectedParcel && (
@@ -848,6 +875,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
           onDelete={handleDeleteSaved}
           onClose={handleCloseSavedList}
           scrollRef={savedListScrollRef}
+          returnToBbl={savedReturnRef.current}
         />
       )}
       {!selectedParcel && unavailableBbl && (
@@ -898,6 +926,6 @@ export default function App({ initialParcel = null }: AppProps = {}) {
           Privacy
         </a>
       </div>
-    </div>
+    </main>
   );
 }

@@ -463,20 +463,21 @@ export default function ParcelDetailSheet({
       {/* The sheet itself scrolls (story 15). The title bar sticks to the
           top; the address context, actions and everything below scroll under
           it, and the bar turns to frosted glass once anything is beneath. */}
-      <div className="cp-sheet" ref={sheetRef} onScroll={handleSheetScroll}>
+      <div className="cp-sheet" ref={sheetRef} role="region" aria-labelledby="cp-sheet-title" onScroll={handleSheetScroll}>
         {/* ---- Title bar: address and close, always visible ---- */}
         <div className={`cp-sheet-bar${scrolled ? ' cp-sheet-bar--scrolled' : ''}`}>
           <div className="cp-sheet-title-row">
             <div className="cp-sheet-title-text">
-              <h2 className="cp-sheet-address">{primaryHeader}</h2>
+              <h1 className="cp-sheet-address" id="cp-sheet-title" tabIndex={-1}>{primaryHeader}</h1>
             </div>
             <button
               className="cp-icon-btn cp-icon-btn--filled"
+              data-cp-close=""
               aria-label="Close"
               title="Close"
               onClick={handleClose}
             >
-              <span className="material-symbols-outlined">close</span>
+              <span className="material-symbols-outlined" aria-hidden="true">close</span>
             </button>
           </div>
         </div>
@@ -598,23 +599,25 @@ export default function ParcelDetailSheet({
               after the summary, open (story 31). */}
           {!pastOnly && (
             <div className="cp-section">
-              <button
-                className="cp-section-header"
-                onClick={() => setActiveOpen((o) => !o)}
-                aria-expanded={activeOpen}
-              >
-                <span className="cp-section-title">
-                  What's Being Built Here
-                  {totals && <span className="cp-section-totals">{totals}</span>}
-                </span>
-                <span
-                  className="material-symbols-outlined cp-chevron"
-                  aria-hidden="true"
-                  style={{ transform: activeOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}
+              <h2>
+                <button
+                  className="cp-section-header"
+                  onClick={() => setActiveOpen((o) => !o)}
+                  aria-expanded={activeOpen}
                 >
-                  expand_more
-                </span>
-              </button>
+                  <span className="cp-section-title">
+                    What's Being Built Here
+                    {totals && <span className="cp-section-totals">{totals}</span>}
+                  </span>
+                  <span
+                    className="material-symbols-outlined cp-chevron"
+                    aria-hidden="true"
+                    style={{ transform: activeOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}
+                  >
+                    expand_more
+                  </span>
+                </button>
+              </h2>
 
               {activeOpen && (
                 <div className="cp-section-body cp-section-animate">

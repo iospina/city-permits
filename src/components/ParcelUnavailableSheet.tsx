@@ -63,19 +63,20 @@ export default function ParcelUnavailableSheet({ bbl, retrying, onRetry, onClose
 
   return (
     <div className="cp-sheet-overlay">
-      <div className="cp-sheet" ref={sheetRef} role="region" aria-label="Parcel">
+      <div className="cp-sheet" ref={sheetRef} role="region" aria-labelledby="cp-sheet-title">
         <div className="cp-sheet-bar">
           <div className="cp-sheet-title-row">
             <div className="cp-sheet-title-text">
-              <h2 className="cp-sheet-address">{address ?? bblLabel(bbl)}</h2>
+              <h1 className="cp-sheet-address" id="cp-sheet-title" tabIndex={-1}>{address ?? bblLabel(bbl)}</h1>
             </div>
             <button
               className="cp-icon-btn cp-icon-btn--filled"
+              data-cp-close=""
               aria-label="Close"
               title="Close"
               onClick={onClose}
             >
-              <span className="material-symbols-outlined">close</span>
+              <span className="material-symbols-outlined" aria-hidden="true">close</span>
             </button>
           </div>
         </div>

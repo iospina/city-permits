@@ -35,15 +35,18 @@ export default function AboutParcelSection({ parcel }: AboutParcelSectionProps) 
 
   return (
     <div className="cp-section">
-      <button className="cp-section-header" onClick={toggle}>
-        <span className="cp-section-title">About this Parcel</span>
-        <span
-          className="material-symbols-outlined cp-chevron"
-          style={{ transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)' }}
-        >
-          expand_more
-        </span>
-      </button>
+      <h2>
+        <button className="cp-section-header" onClick={toggle} aria-expanded={expanded}>
+          <span className="cp-section-title">About this Parcel</span>
+          <span
+            className="material-symbols-outlined cp-chevron"
+            aria-hidden="true"
+            style={{ transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)' }}
+          >
+            expand_more
+          </span>
+        </button>
+      </h2>
 
       {expanded && (
         <div className="cp-section-body cp-section-animate">

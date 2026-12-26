@@ -84,6 +84,8 @@ interface MapTheme {
   /** Saved orange: clusters holding a saved place (story 27). */
   orange: string;
   stroke: string;
+  /** Lets the streets show through; see CLUSTER_COUNT_SIZE before changing it. */
+  clusterOpacity: number;
 }
 
 const MAP_THEMES: Record<'light' | 'dark', MapTheme> = {
@@ -93,6 +95,7 @@ const MAP_THEMES: Record<'light' | 'dark', MapTheme> = {
     blueSelected: '#0040DD',
     orange: '#FF9500',
     stroke: '#FFFFFF',
+    clusterOpacity: 0.75,
   },
   dark: {
     style: 'mapbox://styles/mapbox/dark-v11',
@@ -100,8 +103,16 @@ const MAP_THEMES: Record<'light' | 'dark', MapTheme> = {
     blueSelected: '#409CFF',
     orange: '#FF9F0A',
     stroke: '#1C1C1E',
+    clusterOpacity: 0.65,
   },
 };
+
+/**
+ * The clusters' numbers (story 33): white on blue needs 4.5:1 below 18.66px
+ * bold, and 3:1 from there. At 19px bold on 75% blue it's 3.1:1, so smaller,
+ * lighter or more transparent fails. On orange white is 2:1: those are black.
+ */
+const CLUSTER_COUNT_SIZE = 19;
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
@@ -207,6 +218,8 @@ export default function MapView({
       style: MAP_THEMES[currentScheme()].style,
       center: NYC_CENTER,
       zoom: NYC_ZOOM,
+      // The points are drawn, not elements: search is the way in without a mouse.
+      locale: { 'Map.Title': 'Map of construction permits. To find a building, use search.' },
     });
 
     map.addControl(new mapboxgl.NavigationControl(), 'top-right');
@@ -255,7 +268,7 @@ export default function MapView({
         },
       });
 
-      // -- Cluster inner fill (~65% opacity) ---------------------------------
+      // -- Cluster inner fill -------------------------------------------------
       map.addLayer({
         id: LAYER_CLUSTER_FILL,
         type: 'circle',
@@ -263,7 +276,7 @@ export default function MapView({
         filter: ['has', 'point_count'],
         paint: {
           'circle-color': ['case', ['>', ['get', 'savedCount'], 0], t.orange, t.blue],
-          'circle-opacity': 0.65,
+          'circle-opacity': t.clusterOpacity,
           'circle-radius': [
             'step', ['get', 'point_count'],
             18,
@@ -281,12 +294,12 @@ export default function MapView({
         filter: ['has', 'point_count'],
         layout: {
           'text-field': '{point_count_abbreviated}',
-          'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Bold'],
-          'text-size': 13,
+          'text-font': ['DIN Offc Pro Bold', 'Arial Unicode MS Bold'],
+          'text-size': CLUSTER_COUNT_SIZE,
           'text-allow-overlap': true,
         },
         paint: {
-          'text-color': '#ffffff',
+          'text-color': ['case', ['>', ['get', 'savedCount'], 0], '#000000', '#ffffff'],
         },
       });
 
@@ -414,6 +427,7 @@ export default function MapView({
     savedMarkersRef.current = savedPlaces.map((place) => {
       const selected = place.bbl === selectedParcelId;
       const el = createSavedMarkerElement(place.label, selected);
+      el.dataset.bbl = place.bbl;
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         onSavedPlaceClickRef.current?.(place.bbl);
@@ -482,6 +496,7 @@ export function syncSavedMarkerVisibility(
 export function createSavedMarkerElement(label: string, selected: boolean): HTMLButtonElement {
   const el = document.createElement('button');
   el.type = 'button';
+  el.setAttribute('role', 'button'); // or Mapbox makes it an image
   el.className = `cp-saved-marker${selected ? ' cp-saved-marker--selected' : ''}`;
   el.setAttribute('aria-label', `Saved place: ${label}`);
   el.title = label;
