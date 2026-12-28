@@ -445,7 +445,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
           center: [lng, lat],
           zoom: 16,
           padding: isMobile
-            ? { top: 60, bottom: Math.round(window.innerHeight * 0.67), left: 20, right: 20 }
+            ? { top: 60, bottom: 180, left: 20, right: 20 } // a short panel
             : { top: 60, bottom: 60, left: 420, right: 60 },
           duration: 400,
         });
