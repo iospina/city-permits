@@ -2,28 +2,6 @@
 // App.tsx
 // Root component. Wires together map, search, parcel detail sheet, and the
 // map controls (bottom bar on mobile / floating elements on desktop).
-//
-// Search-to-parcel matching:
-//   Mapbox's geocoder routinely falls back to a street-level centroid when
-//   it doesn't have a precise point for a NYC house number. A naive
-//   "closest parcel within 250m" then snaps onto whatever corner parcel
-//   happens to be near that centroid — which on dense Manhattan blocks is
-//   often a perpendicular-street neighbor with one unrelated permit, not
-//   the parcel the user was actually looking for.
-//
-//   Instead we score every parcel on BOTH coord proximity AND token-level
-//   address similarity (against every sub-address at the BBL, not just the
-//   representative `displayAddress`), then pick from a tiered preference:
-//
-//     Tier 1: within 100m AND Jaccard >= 0.55 — best world
-//     Tier 2: within 250m AND Jaccard >= 0.55 — slightly looser
-//     Tier 3: Jaccard >= 0.55, distance ignored — text-only fallback
-//             (handles parcels with no stored coords)
-//     Tier 4: closest within 100m, no text requirement — last resort
-//
-//   Inside each tier, higher Jaccard wins; ties broken by closer distance.
-//   If no tier yields a candidate the map centers on the geocoded point
-//   without opening the sheet.
 // ---------------------------------------------------------------------------
 
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
@@ -36,7 +14,6 @@ import SearchBar from './components/SearchBar';
 import ParcelUnavailableSheet from './components/ParcelUnavailableSheet';
 import ParcelDetailSheet from './components/ParcelDetailSheet';
 import CityExplorerSwitcher from './components/CityExplorerSwitcher';
-import { lookupBblByLatLng } from './services/geosearch';
 import type { Bbox } from './services/dataService';
 import { setHydrating } from './services/hydration';
 import { useSavedParcels } from './hooks/useSavedParcels';
@@ -53,226 +30,6 @@ import { track, AnalyticsEvents } from './services/analytics';
  * permits show up before the user starts wondering where they are.
  */
 const BBOX_DEBOUNCE_MS = 300;
-
-// ---------------------------------------------------------------------------
-// Matching helpers
-// ---------------------------------------------------------------------------
-
-/** Haversine distance between two lat/lng points in metres. */
-function haversineMetres(
-  lat1: number,
-  lng1: number,
-  lat2: number,
-  lng2: number,
-): number {
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const R = 6_371_000;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-/** Tier 1 radius — tight, used to prefer same-block matches over neighbors. */
-const COORD_TIGHT_RADIUS_M = 100;
-
-/** Tier 2 / Tier 4 radius — loose. Mapbox's street centroid can land
- * 150–200m from the actual lot in dense neighborhoods. */
-const COORD_LOOSE_RADIUS_M = 250;
-
-/** Minimum Jaccard score to accept an address-text match. */
-const ADDRESS_MATCH_THRESHOLD = 0.55;
-
-/**
- * Normalise an address string for comparison:
- * lowercase, expand/collapse common abbreviations, strip punctuation.
- */
-function normalizeAddress(addr: string): string {
-  return addr
-    .toLowerCase()
-    .replace(/\b(street)\b/g, 'st')
-    .replace(/\b(avenue)\b/g, 'ave')
-    .replace(/\b(boulevard)\b/g, 'blvd')
-    .replace(/\b(road)\b/g, 'rd')
-    .replace(/\b(drive)\b/g, 'dr')
-    .replace(/\b(place)\b/g, 'pl')
-    .replace(/\b(court)\b/g, 'ct')
-    .replace(/\b(lane)\b/g, 'ln')
-    .replace(/[^a-z0-9\s]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-/**
- * Jaccard similarity on the token sets of two normalised address strings.
- * Returns 0–1; 1 = identical token sets.
- */
-function jaccardScore(a: string, b: string): number {
-  const ta = new Set(a.split(' ').filter(Boolean));
-  const tb = new Set(b.split(' ').filter(Boolean));
-  if (ta.size === 0 && tb.size === 0) return 1;
-  const intersection = [...ta].filter((t) => tb.has(t)).length;
-  const union = new Set([...ta, ...tb]).size;
-  return union > 0 ? intersection / union : 0;
-}
-
-/**
- * Strip a leading house number from a normalized address. House numbers
- * are positive evidence at most, never negative — a search for "124 White
- * Street" should not penalize a parcel whose sub-addresses are "120/125
- * WHITE STREET". Stripping makes Jaccard score street-name match alone;
- * house-number proximity (below) and geo distance break ties.
- *
- * Examples:
- *   "124 white st"     -> "white st"
- *   "100 east 42 st"   -> "east 42 st"   (cross-street numbers preserved)
- *   "white st"         -> "white st"
- */
-function stripLeadingHouseNumber(normalizedAddr: string): string {
-  return normalizedAddr.replace(/^\d+\s+/, '').trim();
-}
-
-/** Extract a leading integer from a normalized address, or null if none. */
-function leadingHouseNumber(normalizedAddr: string): number | null {
-  const m = normalizedAddr.match(/^(\d+)\s/);
-  return m ? parseInt(m[1], 10) : null;
-}
-
-/**
- * Best (minimum) house-number distance between the search and any of the
- * parcel's sub-addresses. Used as a tiebreaker after street-name Jaccard:
- * a search for "124 White" should prefer a parcel containing "120 / 125
- * White" over one containing "112 White" (numeric distance 1 vs 12), even
- * when both score 1.0 on Jaccard.
- *
- * Returns Infinity when either side has no extractable leading number,
- * effectively making this tiebreaker a no-op for those rows.
- */
-function bestHouseNumberDistance(
-  suggestionStreet: string,
-  parcel: Parcel,
-): number {
-  const searchNum = leadingHouseNumber(suggestionStreet);
-  if (searchNum == null) return Infinity;
-
-  const candidates =
-    parcel.subAddresses && parcel.subAddresses.length > 0
-      ? parcel.subAddresses
-      : [parcel.displayAddress];
-
-  let best = Infinity;
-  for (const sub of candidates) {
-    const subNum = leadingHouseNumber(normalizeAddress(sub));
-    if (subNum == null) continue;
-    const d = Math.abs(searchNum - subNum);
-    if (d < best) best = d;
-  }
-  return best;
-}
-
-/**
- * Best Jaccard score between the search string and any sub-address at the
- * parcel, comparing only the street-name portion (leading house numbers
- * stripped from both sides). Falls back to `displayAddress` when
- * `subAddresses` is empty.
- */
-function bestParcelJaccard(
-  suggestionStreet: string,
-  parcel: Parcel,
-): number {
-  const candidates =
-    parcel.subAddresses && parcel.subAddresses.length > 0
-      ? parcel.subAddresses
-      : [parcel.displayAddress];
-
-  const searchStreetOnly = stripLeadingHouseNumber(suggestionStreet);
-
-  let best = 0;
-  for (const sub of candidates) {
-    const subStreetOnly = stripLeadingHouseNumber(normalizeAddress(sub));
-    const score = jaccardScore(searchStreetOnly, subStreetOnly);
-    if (score > best) best = score;
-  }
-  return best;
-}
-
-/**
- * Find the best matching Parcel for a Mapbox geocoding suggestion using a
- * tiered preference (see file header for the spec).
- */
-function findMatchingParcel(
-  suggestion: SearchSuggestion,
-  allParcels: Parcel[],
-): Parcel | null {
-  const [lng, lat] = suggestion.center;
-
-  // First comma-delimited segment of the Mapbox place_name — e.g.
-  // "39 Broadway" out of "39 Broadway, Manhattan, New York, NY 10006".
-  const suggestionStreet = normalizeAddress(
-    suggestion.placeName.split(',')[0],
-  );
-
-  interface Scored {
-    parcel: Parcel;
-    distance: number;
-    jaccard: number;
-    houseDist: number;
-  }
-
-  // Score every candidate once.
-  const scored: Scored[] = allParcels.map((p) => {
-    const hasCoords = p.latitude !== 0 || p.longitude !== 0;
-    const distance = hasCoords
-      ? haversineMetres(lat, lng, p.latitude, p.longitude)
-      : Infinity;
-    const jaccard = bestParcelJaccard(suggestionStreet, p);
-    const houseDist = bestHouseNumberDistance(suggestionStreet, p);
-    return { parcel: p, distance, jaccard, houseDist };
-  });
-
-  // Higher Jaccard wins; closer house number is the next tiebreaker;
-  // closer geo distance is the final tiebreaker.
-  const orderByQuality = (a: Scored, b: Scored): number =>
-    b.jaccard - a.jaccard ||
-    a.houseDist - b.houseDist ||
-    a.distance - b.distance;
-
-  // Tier 1: tight radius AND meaningful text match.
-  const tier1 = scored
-    .filter(
-      (s) =>
-        s.distance <= COORD_TIGHT_RADIUS_M &&
-        s.jaccard >= ADDRESS_MATCH_THRESHOLD,
-    )
-    .sort(orderByQuality);
-  if (tier1.length > 0) return tier1[0].parcel;
-
-  // Tier 2: loose radius AND text match.
-  const tier2 = scored
-    .filter(
-      (s) =>
-        s.distance <= COORD_LOOSE_RADIUS_M &&
-        s.jaccard >= ADDRESS_MATCH_THRESHOLD,
-    )
-    .sort(orderByQuality);
-  if (tier2.length > 0) return tier2[0].parcel;
-
-  // Tier 3: text match alone (handles parcels without stored coords).
-  const tier3 = scored
-    .filter((s) => s.jaccard >= ADDRESS_MATCH_THRESHOLD)
-    .sort(orderByQuality);
-  if (tier3.length > 0) return tier3[0].parcel;
-
-  // Tier 4: closest within tight radius, no text requirement (last resort).
-  const tier4 = scored
-    .filter((s) => s.distance <= COORD_TIGHT_RADIUS_M)
-    .sort((a, b) => a.distance - b.distance);
-  if (tier4.length > 0) return tier4[0].parcel;
-
-  return null;
-}
 
 // ---------------------------------------------------------------------------
 // Geolocation + URL types
@@ -319,6 +76,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
     query,
     setQuery,
     suggestions,
+    message: searchMessage,
     clearSearch,
     loading: searchLoading,
   } = useSearch();
@@ -630,45 +388,14 @@ export default function App({ initialParcel = null }: AppProps = {}) {
   );
 
   // ---- Search result selected ----------------------------------------------
-  // Two-track resolution: NYC GeoSearch reverse lookup is the authoritative
-  // resolver for "what BBL is at this lat/lng" — fixes cross-street filings
-  // like Project Commodore at "175 Park Avenue" that DOB actually files at
-  // "122 EAST 42 STREET". A local text-token match runs in parallel against
-  // whatever parcels are currently loaded as a viewport-local fallback
-  // (degraded since the bbox migration — only succeeds when the target is
-  // already in the loaded set, but harmless when it isn't because GeoSearch
-  // covers the cross-viewport case).
-  //
-  // For an alias suggestion (`alias:{bbl}`) we resolve directly via
-  // loadParcelByBbl regardless of viewport — venue names that span multiple
-  // BBLs (e.g., "Pacific Park") shouldn't snap to whatever BBL happens to
-  // be closest to the development's centroid.
+  // Every suggestion carries its lot number, so it opens that building and
+  // never a neighbor (story 34). With no permits there, the map just goes to
+  // the address.
   const handleSearchSelect = useCallback(
     async (suggestion: SearchSuggestion) => {
       const [lng, lat] = suggestion.center;
 
-      let matched: Parcel | null = null;
-
-      if (suggestion.id.startsWith('alias:')) {
-        const aliasBbl = suggestion.id.slice('alias:'.length);
-        matched = await loadParcelByBbl(aliasBbl);
-      } else {
-        // Standard path: kick off GeoSearch in parallel with the local
-        // text-token match against currently-loaded parcels.
-        const geoBblPromise = lookupBblByLatLng(lat, lng);
-        const textMatch = findMatchingParcel(suggestion, parcels);
-
-        const geoBbl = await geoBblPromise;
-        if (geoBbl) {
-          matched = await loadParcelByBbl(geoBbl);
-        }
-        if (!matched) matched = textMatch;
-      }
-
-      // A text match against loaded map points has no permits yet.
-      if (matched?.summaryOnly) {
-        matched = await loadParcelByBbl(matched.bbl);
-      }
+      const matched = await loadParcelByBbl(suggestion.bbl);
 
       if (matched) {
         // Fly to the matched parcel's stored coords if available, otherwise
@@ -697,7 +424,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
 
       clearSearch();
     },
-    [parcels, clearSearch, loadParcelByBbl],
+    [clearSearch, loadParcelByBbl],
   );
 
   // ---- Open a building from the saved list (story 22) -----------------------
@@ -797,6 +524,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
             query={query}
             onQueryChange={setQuery}
             suggestions={suggestions}
+            message={searchMessage}
             onSelect={handleSearchSelect}
             onClear={clearSearch}
             loading={searchLoading}

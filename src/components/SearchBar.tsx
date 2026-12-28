@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // SearchBar.tsx
-// Address search input with Mapbox Geocoding suggestions dropdown.
+// Address search input with a dropdown of suggestions (hooks/useSearch.ts).
 //
 // panelOpen: when true on desktop, the container slides off-screen left
 // so it doesn't overlap the parcel panel. On mobile the class has no effect
@@ -18,6 +18,8 @@ interface SearchBarProps {
   query: string;
   onQueryChange: (q: string) => void;
   suggestions: SearchSuggestion[];
+  /** Shown in place of the suggestions when there are none. */
+  message?: string | null;
   onSelect: (suggestion: SearchSuggestion) => void;
   onClear: () => void;
   loading: boolean;
@@ -27,6 +29,7 @@ export default function SearchBar({
   query,
   onQueryChange,
   suggestions,
+  message = null,
   onSelect,
   onClear,
   loading,
@@ -40,8 +43,9 @@ export default function SearchBar({
   useEffect(() => {
     setActive(-1);
     setDismissed(false);
-  }, [suggestions]);
+  }, [suggestions, message]);
   const open = suggestions.length > 0 && !dismissed;
+  const notice = suggestions.length === 0 && !dismissed ? message : null;
 
   const select = (s: SearchSuggestion) => {
     track(AnalyticsEvents.SEARCH_RESULT_SELECTED, {
@@ -51,7 +55,12 @@ export default function SearchBar({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (!suggestions.length || e.nativeEvent.isComposing) return;
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === 'Escape' && notice) {
+      e.preventDefault();
+      setDismissed(true);
+    }
+    if (!suggestions.length) return;
     const last = suggestions.length - 1;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault(); // keep the caret where it is
@@ -119,21 +128,22 @@ export default function SearchBar({
       </div>
 
       <span className="cp-sr-only" role="status">
-        {open ? `${suggestions.length} ${suggestions.length === 1 ? 'result' : 'results'}` : ''}
+        {open ? `${suggestions.length} ${suggestions.length === 1 ? 'result' : 'results'}` : (notice ?? '')}
       </span>
+
+      {/* The line above is what screen readers announce. */}
+      {notice && (
+        <div className="cp-search-results cp-search-notice" aria-hidden="true">
+          {notice}
+        </div>
+      )}
 
       {open && (
         <ul className="cp-search-results" id="cp-search-results" role="listbox" aria-label="Search results">
           {suggestions.map((s, i) => {
-            // Primary: full first comma-segment of place_name. Mapbox's
-            // `text` field strips the house number ("Columbia Street"
-            // when the user typed "75 Columbia"); the first segment of
-            // place_name preserves it ("75 Columbia Street").
-            const primary = s.placeName.split(',')[0].trim() || s.text;
-            const secondary = s.placeName
-              .replace(/^[^,]+,\s*/, '') // remove leading "75 Columbia Street, "
-              .replace(/,?\s*United States$/, '') // strip trailing country
-              .trim();
+            // "31-48 Crescent St, Astoria, Queens": the address, then where it is.
+            const [primary, ...where] = s.placeName.split(', ');
+            const secondary = where.join(', ');
 
             return (
               <li

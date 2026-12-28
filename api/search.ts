@@ -1,29 +1,22 @@
 // ---------------------------------------------------------------------------
 // GET /api/search
-// House-number search fallback. Mapbox's geocoder doesn't autocomplete bare
-// house numbers (typing "75" alone returns zero suggestions), so we query
-// our own permits table for parcels whose house_no starts with the query.
+// Buildings in our permits table whose house number starts with the query, for
+// when a number is all that has been typed. Whole addresses come from NYC
+// GeoSearch (src/services/geosearch.ts).
 //
 // Query params:
-//   q  — REQUIRED. A 1-6 digit numeric string. Anything else returns 400.
+//   q  — REQUIRED. "75", "31-48" or "31-". Anything else returns 400.
 //
-// Response: an array of suggestion-shaped objects compatible with the client's
-// SearchSuggestion type. Each suggestion's id is `alias:{bbl}` so the
-// existing alias-path resolution in App.tsx handles it without modification.
+// Response: SearchSuggestion[].
 // ---------------------------------------------------------------------------
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { sql } from '../lib/db.js';
+import { formatBorough, formatStreetAddress } from '../src/utils/formatters.js';
+import type { SearchSuggestion } from '../src/types/index.js';
 
-const HOUSE_NO_REGEX = /^\d{1,6}$/;
+const HOUSE_NO_REGEX = /^\d{1,6}(-\d{0,4})?$/;
 const MAX_RESULTS = 8;
-
-interface Suggestion {
-  id: string;
-  placeName: string;
-  text: string;
-  center: [number, number];
-}
 
 interface PermitRow {
   bbl: string;
@@ -34,14 +27,6 @@ interface PermitRow {
   longitude: string;
 }
 
-function toTitleCase(s: string): string {
-  return s
-    .toLowerCase()
-    .split(/\s+/)
-    .map((w) => (w.length > 0 ? w[0].toUpperCase() + w.slice(1) : w))
-    .join(' ');
-}
-
 export default async function handler(
   req: VercelRequest,
   res: VercelResponse,
@@ -49,7 +34,7 @@ export default async function handler(
   const q = String(req.query.q ?? '').trim();
   if (!HOUSE_NO_REGEX.test(q)) {
     return res.status(400).json({
-      error: 'q must be a 1–6 digit numeric house number',
+      error: 'q must be a house number, like 75 or 31-48',
     });
   }
 
@@ -74,19 +59,18 @@ export default async function handler(
     `) as unknown as PermitRow[];
 
     const seenBbls = new Set<string>();
-    const results: Suggestion[] = [];
+    const results: SearchSuggestion[] = [];
     for (const r of rows) {
       if (!r.bbl || seenBbls.has(r.bbl)) continue;
       seenBbls.add(r.bbl);
 
-      const houseNo = r.house_no || '';
-      const street = toTitleCase(r.street_name || '');
-      const borough = toTitleCase(r.borough || '');
-      const text = `${houseNo} ${street}`.trim();
+      const borough = formatBorough(r.borough || '');
+      const text = formatStreetAddress(`${r.house_no || ''} ${r.street_name || ''}`);
       const placeName = borough ? `${text}, ${borough}` : text;
 
       results.push({
-        id: `alias:${r.bbl}`,
+        id: `bbl:${r.bbl}`,
+        bbl: r.bbl,
         placeName,
         text,
         center: [Number(r.longitude), Number(r.latitude)],
