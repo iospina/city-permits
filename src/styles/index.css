@@ -2141,6 +2141,19 @@ ul {
   gap: 12px;
 }
 
+/* The message, then the note below it (story 35). */
+.cp-no-permits {
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cp-no-permits .cp-section-title {
+  font-size: 15px;
+  font-weight: 500;
+}
+
 .cp-unavailable-text {
   font-size: 14px;
   color: var(--cp-icon);

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   handlers: {} as Record<string, (() => void)[]>,
-  source: null as null | { data: any; setData: (d: any) => void },
+  sources: {} as Record<string, { data: any; setData: (d: any) => void }>,
 }));
 vi.mock('mapbox-gl', () => {
   class Map {
@@ -17,10 +17,10 @@ vi.mock('mapbox-gl', () => {
     off() {}
     addControl() {}
     addLayer() {}
-    addSource(_: string, spec: { data: any }) {
-      h.source = { data: spec.data, setData(d) { this.data = d; } };
+    addSource(id: string, spec: { data: any }) {
+      h.sources[id] = { data: spec.data, setData(d) { this.data = d; } };
     }
-    getSource() { return h.source ?? undefined; }
+    getSource(id: string) { return h.sources[id]; }
     // Tiles are always still loading.
     isStyleLoaded() { return false; }
     getZoom() { return 15; }
@@ -44,12 +44,12 @@ const parcel = {
   latitude: 40.75, longitude: -73.92, activePermits: [], permitHistory: [],
 } as unknown as Parcel;
 const fire = (name: string) => act(() => h.handlers[name]?.forEach((f) => f()));
-const points = () => h.source!.data.features.length;
+const points = () => h.sources.parcels.data.features.length;
 const view = (parcels: Parcel[]) => <MapView parcels={parcels} selectedParcelId={null} onMarkerClick={() => {}} />;
 
 beforeEach(() => {
   h.handlers = {};
-  h.source = null;
+  h.sources = {};
   vi.stubEnv('VITE_MAPBOX_ACCESS_TOKEN', 'pk.test');
 });
 afterEach(() => {

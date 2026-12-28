@@ -73,7 +73,13 @@ export default async function handler(
   }
   res.setHeader(
     'Cache-Control',
-    filingsOk ? 'public, s-maxage=21600, stale-while-revalidate=86400' : 'public, s-maxage=60',
+    !filingsOk
+      ? 'public, s-maxage=60'
+      : rows.length
+        ? 'public, s-maxage=21600, stale-while-revalidate=86400'
+        : // The app says "no permits" with this (story 35): if DOB published an
+          // incomplete file, don't keep saying it after they fix it.
+          'public, s-maxage=600',
   );
   return res.status(200).json(rows);
 }

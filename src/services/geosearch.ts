@@ -7,7 +7,8 @@
 //
 // What we fix on top of it:
 //   - One building comes back under each of its names ("100 B'WAY", "100
-//     BROADWAY", "31-48 GARAGE CRESCENT STREET"): one suggestion per lot.
+//     BROADWAY", "31-48 GARAGE CRESCENT STREET"): one suggestion per lot,
+//     under the name closest to what was typed (story 35).
 //   - It ranks "270 EASTERN PARKWAY" over "270 PARK AVENUE" for "270 Park":
 //     streets that start with what was typed go first.
 //   - It fills in with other house numbers ("169 1/2 MAINE STREET" for
@@ -53,12 +54,31 @@ function parseQuery(query: string): { houses: string[]; street: string[] } | nul
   return { houses: [house(first), ...joined], street: rest };
 }
 
-/** 0: the street starts with the words typed; 1: with their beginnings; 2: neither. */
-function rank(street: string, typed: string[]): number {
-  const own = words(street);
-  if (typed.every((w, i) => own[i] === w)) return 0;
-  if (typed.every((w, i) => own[i]?.startsWith(w))) return 1;
-  return 2;
+const SHORT: Record<string, string[]> = {
+  st: ['street', 'saint'], av: ['avenue'], ave: ['avenue'], blvd: ['boulevard'], rd: ['road'], dr: ['drive'], pl: ['place'],
+  ct: ['court'], ln: ['lane'], pkwy: ['parkway'], sq: ['square'], ter: ['terrace'], hwy: ['highway'], ft: ['fort'],
+  n: ['north'], s: ['south'], e: ['east'], w: ['west'],
+};
+/** "42nd" is how people write DOB's "42". */
+const plain = (w: string) => w.replace(/^(\d+)(st|nd|rd|th)$/, '$1');
+
+/**
+ * How far a street is from the one typed, lowest first (story 35).
+ * Hundreds: 0, it starts with the words typed; 1, with their beginnings;
+ * 2, neither. Units: words left over on either side, so "1 Main St" is MAIN
+ * STREET before MAIN STREET NORTH, and "1 Main St N" the other way round. What's typed after the whole street is the area
+ * ("1 Main St, Roosevelt Island").
+ */
+function distance(street: string, typed: string[]): number {
+  const own = words(street).map(plain);
+  let whole = true;
+  for (let i = 0; i < Math.min(typed.length, own.length); i++) {
+    const w = plain(typed[i]);
+    if (w === own[i] || SHORT[w]?.includes(own[i])) continue;
+    if (!own[i].startsWith(w)) return 200;
+    whole = false;
+  }
+  return (whole ? 0 : 100) + Math.abs(own.length - typed.length);
 }
 
 /** GeoSearch's answer as the suggestions we show. */
@@ -75,7 +95,7 @@ export function toSuggestions(features: GeoSearchFeature[], query: string): Sear
     // "Manhattan, Manhattan" says nothing more.
     const area = p.neighbourhood && p.neighbourhood !== p.borough ? [p.neighbourhood] : [];
     return [{
-      rank: typed ? rank(street, typed.street) : 0,
+      distance: typed ? distance(street, typed.street) : 0,
       suggestion: {
         id: `bbl:${bbl}`,
         bbl: bbl!,
@@ -87,7 +107,7 @@ export function toSuggestions(features: GeoSearchFeature[], query: string): Sear
   });
   const seen = new Set<string>();
   return found
-    .sort((a, b) => a.rank - b.rank) // stable: GeoSearch's order within each
+    .sort((a, b) => a.distance - b.distance) // stable: GeoSearch's order within each
     .map((f) => f.suggestion)
     .filter((s) => !seen.has(s.bbl) && seen.add(s.bbl))
     .slice(0, MAX_SUGGESTIONS);

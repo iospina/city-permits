@@ -11,7 +11,7 @@ import { useParcels } from './hooks/useParcels';
 import { useSearch } from './hooks/useSearch';
 import MapView from './components/MapView';
 import SearchBar from './components/SearchBar';
-import ParcelUnavailableSheet from './components/ParcelUnavailableSheet';
+import ParcelUnavailableSheet, { NO_PERMITS, NOT_LOADED } from './components/ParcelUnavailableSheet';
 import ParcelDetailSheet from './components/ParcelDetailSheet';
 import CityExplorerSwitcher from './components/CityExplorerSwitcher';
 import type { Bbox } from './services/dataService';
@@ -86,9 +86,14 @@ export default function App({ initialParcel = null }: AppProps = {}) {
   // the URL stays and a sheet offers a retry (story 17).
   const [unavailableBbl, setUnavailableBbl] = useState<string | null>(null);
   const [retryingUnavailable, setRetryingUnavailable] = useState(false);
-  // Opening or closing a real parcel always clears the unavailable state.
+  // The address chosen in search, when there's no building to open (story 35):
+  // it has no permits ('none'), or they couldn't be loaded ('error'). Kept out
+  // of the URL: a lot with no permits has no page.
+  const [searched, setSearched] = useState<{ place: SearchSuggestion; status: 'none' | 'error' } | null>(null);
+  // Opening or closing a real parcel always clears both.
   const setSelectedParcel = useCallback((p: Parcel | null) => {
     setUnavailableBbl(null);
+    setSearched(null);
     setSelectedParcelState(p);
   }, []);
   const [sheetSource, setSheetSource] = useState<SheetSource>(
@@ -181,7 +186,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
         setSelectedParcel(r.parcel);
         setSheetSource('share_link');
       } else if (r.status === 'error') {
-        setSelectedParcelState(null);
+        setSelectedParcel(null);
         setUnavailableBbl(bbl);
       } else {
         setSelectedParcel(null);
@@ -389,15 +394,36 @@ export default function App({ initialParcel = null }: AppProps = {}) {
 
   // ---- Search result selected ----------------------------------------------
   // Every suggestion carries its lot number, so it opens that building and
-  // never a neighbor (story 34). With no permits there, the map just goes to
-  // the address.
+  // never a neighbor (story 34). With no permits there, or if they can't be
+  // loaded, the panel says which (story 35).
+  const showSearched = useCallback((place: SearchSuggestion, status: 'none' | 'error') => {
+    setSearched({ place, status });
+    if (status === 'none') track(AnalyticsEvents.SEARCH_NO_PERMITS, { bbl: place.bbl });
+  }, []);
+
+  const searchedRef = useRef(searched);
+  searchedRef.current = searched;
+  const handleRetrySearched = useCallback(async () => {
+    if (!searched) return;
+    setRetryingUnavailable(true);
+    const r = await resolveParcelByBbl(searched.place.bbl);
+    setRetryingUnavailable(false);
+    if (searchedRef.current !== searched) return; // closed meanwhile
+    if (r.status === 'ok') {
+      setSelectedParcel(r.parcel);
+      setSheetSource('search');
+    } else {
+      showSearched(searched.place, r.status);
+    }
+  }, [searched, resolveParcelByBbl, setSelectedParcel, showSearched]);
+
   const handleSearchSelect = useCallback(
     async (suggestion: SearchSuggestion) => {
       const [lng, lat] = suggestion.center;
+      const r = await resolveParcelByBbl(suggestion.bbl);
 
-      const matched = await loadParcelByBbl(suggestion.bbl);
-
-      if (matched) {
+      if (r.status === 'ok') {
+        const matched = r.parcel;
         // Fly to the matched parcel's stored coords if available, otherwise
         // use the geocoded coordinates.
         const flyLng = matched.longitude !== 0 ? matched.longitude : lng;
@@ -414,17 +440,23 @@ export default function App({ initialParcel = null }: AppProps = {}) {
         setSelectedParcel(matched);
         setSheetSource('search');
       } else {
-        // No parcel match — still pan the map to the geocoded location.
+        const isMobile = window.innerWidth < 768;
         mapInstanceRef.current?.flyTo({
           center: [lng, lat],
           zoom: 16,
+          padding: isMobile
+            ? { top: 60, bottom: Math.round(window.innerHeight * 0.67), left: 20, right: 20 }
+            : { top: 60, bottom: 60, left: 420, right: 60 },
           duration: 400,
         });
+        setSavedListOpen(false);
+        setSelectedParcel(null);
+        showSearched(suggestion, r.status);
       }
 
       clearSearch();
     },
-    [clearSearch, loadParcelByBbl],
+    [clearSearch, resolveParcelByBbl, setSelectedParcel, showSearched],
   );
 
   // ---- Open a building from the saved list (story 22) -----------------------
@@ -476,18 +508,20 @@ export default function App({ initialParcel = null }: AppProps = {}) {
   const appRef = useRef<HTMLElement>(null);
   const sheetKey = selectedParcel
     ? `p:${selectedParcel.parcelId}`
-    : unavailableBbl
-      ? `u:${unavailableBbl}`
-      : savedListOpen
-        ? 'saved'
-        : null;
+    : searched
+      ? `${searched.status}:${searched.place.bbl}`
+      : unavailableBbl
+        ? `u:${unavailableBbl}`
+        : savedListOpen
+          ? 'saved'
+          : null;
   useSheetHeightVar(appRef, sheetKey);
   useSheetFocus(appRef, sheetKey, initialBblFromUrl);
 
   return (
     <main
       ref={appRef}
-      className={`cp-app${selectedParcel || unavailableBbl || savedListOpen ? ' cp-app--sheet-open' : ''}`}
+      className={`cp-app${sheetKey ? ' cp-app--sheet-open' : ''}`}
     >
       {/* With a sheet open, its title is the page's main heading. */}
       {!sheetKey && <h1 className="cp-sr-only">City Permits</h1>}
@@ -500,6 +534,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
         savedPlaces={savedPlaces}
         onSavedPlaceClick={handleSavedPlaceClick}
         userLocation={userLocation}
+        searchedPoint={searched?.place.center ?? null}
         onMarkerClick={handleMarkerClick}
         onMapReady={handleMapReady}
       />
@@ -513,7 +548,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
       {/* An open sheet covers it (or slides it off screen), so Tab and screen
           readers skip it until the sheet closes (story 33). */}
       <div
-        className={`cp-bottom-bar${selectedParcel || savedListOpen ? ' cp-bottom-bar--panel-open' : ''}`}
+        className={`cp-bottom-bar${selectedParcel || searched || savedListOpen ? ' cp-bottom-bar--panel-open' : ''}`}
         role="group"
         aria-label="Search and saved places"
         tabIndex={-1}
@@ -581,6 +616,8 @@ export default function App({ initialParcel = null }: AppProps = {}) {
       {/* The wrappers are always there, so screen readers announce what appears in them. */}
       <div role="status">
         {loading && <div className="cp-loading">Loading permits…</div>}
+        {searched && <span className="cp-sr-only">{searched.status === 'none' ? NO_PERMITS : NOT_LOADED}</span>}
+        {!searched && unavailableBbl && <span className="cp-sr-only">{NOT_LOADED}</span>}
         {locateState === 'denied' && <span className="cp-sr-only">Location unavailable</span>}
       </div>
       <div role="alert">{error && <div className="cp-error">Error: {error}</div>}</div>
@@ -606,7 +643,17 @@ export default function App({ initialParcel = null }: AppProps = {}) {
           returnToBbl={savedReturnRef.current}
         />
       )}
-      {!selectedParcel && unavailableBbl && (
+      {!selectedParcel && searched && (
+        <ParcelUnavailableSheet
+          bbl={searched.place.bbl}
+          placeName={searched.place.placeName}
+          noPermits={searched.status === 'none'}
+          retrying={retryingUnavailable}
+          onRetry={handleRetrySearched}
+          onClose={handleCloseSheet}
+        />
+      )}
+      {!selectedParcel && !searched && unavailableBbl && (
         <ParcelUnavailableSheet
           bbl={unavailableBbl}
           retrying={retryingUnavailable}

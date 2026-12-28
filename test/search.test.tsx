@@ -85,6 +85,19 @@ describe('cleaning up GeoSearch', () => {
     expect(names([feature('1470 5 AVENUE', 'Harlem', 'Manhattan', '1016000001')], '5 av')).toHaveLength(1);
   });
 
+  // Story 35. GeoSearch lists this lot under both names, in either order.
+  it('a building with several names goes by the one closest to what was typed', () => {
+    const main = feature('1 MAIN STREET', 'Roosevelt Island', 'Manhattan', '1013730020');
+    const north = feature('1 MAIN STREET NORTH', 'Roosevelt Island', 'Manhattan', '1013730020');
+    for (const both of [[main, north], [north, main]]) {
+      for (const q of ['1 Main', '1 Main St', '1 main street', '1 Main St, Roosevelt Island'])
+        expect(names(both, q)).toEqual(['1 Main St, Roosevelt Island, Manhattan']);
+      for (const q of ['1 Main St N', '1 Main Street North'])
+        expect(names(both, q)).toEqual(['1 Main St North, Roosevelt Island, Manhattan']);
+    }
+    expect(names([feature('100 WEST 42 STREET', 'Midtown', 'Manhattan', '1009940001'), feature('100 WEST 420 STREET', 'X', 'Manhattan', '1009940002')], '100 w 42nd')[0]).toMatch('42nd');
+  });
+
   it('a number alone goes to our own permits', () => {
     expect(['75', '31-48', '31-'].every(isHouseNumberQuery)).toBe(true);
     expect(['31-48 c', 'Hoboken', ''].some(isHouseNumberQuery)).toBe(false);
@@ -132,6 +145,76 @@ describe('in the app', () => {
     expect(props(AnalyticsEvents.SEARCH_RESULT_SELECTED)).toEqual({ placeName: '31-48 Crescent St, Astoria, Queens' });
     expect(props(AnalyticsEvents.PARCEL_DETAIL_VIEWED)).toMatchObject({ entry_source: 'search' });
     expect(urls.some((u) => u.includes('mapbox') || u.includes('/reverse'))).toBe(false);
+  });
+
+  describe('an address with no permits (story 35)', () => {
+    const MAIN = [
+      feature('1 MAIN STREET NORTH', 'Roosevelt Island', 'Manhattan', '1013730020'),
+      feature('1 MAIN STREET', 'Roosevelt Island', 'Manhattan', '1013730020'),
+    ];
+    const events = (n: string) => vi.mocked(track).mock.calls.filter(([e]) => e === n);
+    const live = () => document.querySelector('.cp-app > [role=status]')!.textContent;
+    /** What our own server answers for the lot. */
+    let lot: () => Response;
+    beforeEach(() => {
+      geo = () => json({ features: MAIN });
+      const other = fetch;
+      vi.stubGlobal('fetch', vi.fn((u: RequestInfo | URL) =>
+        String(u).includes('/api/parcels/1013730020') ? Promise.resolve(lot()) : other(u)));
+    });
+    const choose = async () => {
+      render(<App />);
+      const field = screen.getByRole('combobox');
+      field.focus();
+      type('1 Main St');
+      fireEvent.click(await screen.findByRole('option'));
+      await waitFor(() => expect(document.querySelector('.cp-sheet')).toBeTruthy());
+      return document.querySelector('.cp-sheet')!;
+    };
+
+    it('says it in the building panel, without a page of its own', async () => {
+      lot = () => json([]);
+      const sheet = await choose();
+      expect(sheet.querySelector('h1')!.textContent).toBe('1 Main St');
+      expect(sheet.querySelector('.cp-sheet-context')!.textContent).toBe('Roosevelt Island, Manhattan');
+      expect(sheet.textContent).toContain('No construction permits found here');
+      expect(sheet.textContent).toContain("City Permits shows permits from DOB NOW, the city's current system. Older ones may not appear.");
+      expect(sheet.querySelectorAll('button')).toHaveLength(1); // close
+      expect(live()).toBe('No construction permits found here');
+      expect(window.location.pathname).toBe('/');
+      expect(events(AnalyticsEvents.SEARCH_NO_PERMITS)).toEqual([['search_no_permits', { bbl: '1013730020' }]]);
+      expect(events(AnalyticsEvents.PARCEL_DETAIL_VIEWED)).toEqual([]);
+
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      await waitFor(() => expect(document.querySelector('.cp-sheet')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
+      expect(live()).toBe('');
+    });
+
+    it("says the permits couldn't be loaded, never that there are none; trying again finds out", async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      lot = () => json({ error: 'x' }, 503);
+      const sheet = await choose();
+      expect(sheet.textContent).toContain("couldn't be loaded");
+      expect(document.body.textContent).not.toContain('No construction permits');
+      expect(window.location.pathname).toBe('/');
+      expect(events(AnalyticsEvents.SEARCH_NO_PERMITS)).toEqual([]);
+
+      lot = () => json([]);
+      fireEvent.click(screen.getByText('Try again'));
+      await waitFor(() => expect(live()).toBe('No construction permits found here'));
+      expect(events(AnalyticsEvents.SEARCH_NO_PERMITS)).toHaveLength(1);
+    });
+
+    it('a building that does have permits opens after trying again', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      lot = () => json({ error: 'x' }, 500);
+      await choose();
+      lot = () => json([{ ...ROW, bbl: '1013730020', borough: 'MANHATTAN' }]);
+      fireEvent.click(screen.getByText('Try again'));
+      await waitFor(() => expect(window.location.pathname).toBe('/parcel/1013730020'));
+      expect(live()).toBe('');
+    });
   });
 
   it('says so when nothing in the city matches; Escape hides it', async () => {
