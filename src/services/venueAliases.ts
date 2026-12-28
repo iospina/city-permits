@@ -3,22 +3,13 @@
 // Hand-curated alias table mapping well-known venue names to NYC BBLs.
 //
 // Why we need this:
-//   Mapbox's geocoder doesn't index venue/business names. Searching
-//   "Brooklyn Mirage" returns "Brooklyn, NY" (just the borough);
-//   "Pacha New York" returns a Long Island business; "Avant Gardner"
-//   returns Gardner Avenue. None of those land at the actual venue.
-//
-//   For the Brooklyn Mirage launch arc the brief explicitly lists those
-//   three names as test searches that should work. Rather than swap
-//   geocoders or wait for Mapbox to add venue indexing, we maintain a
-//   small alias table: known venue strings → known BBLs. The Search hook
-//   prepends a synthetic suggestion whenever the user's query matches an
-//   alias, before Mapbox's results.
+//   Search finds addresses, and "Brooklyn Mirage", "Pacha New York" or
+//   "Avant Gardner" aren't. The search hook puts the matching building on top.
 //
 // Maintenance note: this is intentionally hand-curated and short. Each
 // entry is a deliberate decision, not a list to grow indefinitely. If
-// the table starts approaching ~20 entries, that's a signal to swap the
-// geocoder rather than keep adding aliases.
+// the table starts approaching ~20 entries, that's a signal to use a real
+// places search rather than keep adding aliases.
 // ---------------------------------------------------------------------------
 
 export interface VenueAlias {

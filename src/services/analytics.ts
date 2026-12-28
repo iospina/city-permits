@@ -80,6 +80,11 @@ export const AnalyticsEvents = {
   SEARCH_STARTED: 'search_started',
   SEARCH_RESULT_SELECTED: 'search_result_selected',
   /**
+   * Story 35: the address chosen has no permits, and the panel said so.
+   * { bbl } only. Not a parcel_detail_viewed.
+   */
+  SEARCH_NO_PERMITS: 'search_no_permits',
+  /**
    * Fired exactly once per parcel-detail-sheet open. Properties:
    *   - parcelId, bbl
    *   - entry_source ∈ 'search' | 'map' | 'share_link' | 'direct' so the

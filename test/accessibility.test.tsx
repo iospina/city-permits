@@ -53,7 +53,7 @@ afterEach(() => {
 
 describe('search', () => {
   const S = ['1 Main Street', '2 Main Street', '3 Main Street'].map(
-    (a, i) => ({ id: `s${i}`, placeName: `${a}, Brooklyn, New York 11201, United States`, text: a, center: [0, 0] }) as SearchSuggestion,
+    (a, i) => ({ id: `s${i}`, bbl: `300000000${i}`, placeName: `${a}, DUMBO, Brooklyn`, text: a, center: [0, 0] }) as SearchSuggestion,
   );
   const show = (suggestions = S) => {
     const onSelect = vi.fn();
@@ -109,7 +109,7 @@ describe('search', () => {
   it('announces how many there are, and reads the address and where it is', () => {
     const { update } = show();
     expect(screen.getByRole('status').textContent).toBe('3 results');
-    expect(screen.getAllByRole('option')[0].textContent).toBe('1 Main Street Brooklyn, New York 11201');
+    expect(screen.getAllByRole('option')[0].textContent).toBe('1 Main Street DUMBO, Brooklyn');
     update(S.slice(0, 1));
     expect(screen.getByRole('status').textContent).toBe('1 result');
     update([]);

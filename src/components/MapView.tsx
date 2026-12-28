@@ -45,6 +45,8 @@ interface MapViewProps {
   /** Saved places drawn as bookmark markers above everything (story 27). */
   savedPlaces?: SavedPlace[];
   userLocation?: [number, number] | null; // [lng, lat]
+  /** An address with no permits, so with no point of its own (story 35). */
+  searchedPoint?: [number, number] | null;
   onMarkerClick: (parcel: Parcel) => void;
   /** A saved place's bookmark marker was tapped (story 27). */
   onSavedPlaceClick?: (bbl: string) => void;
@@ -72,6 +74,7 @@ const LAYER_CLUSTER_HALO  = 'clusters-halo';
 const LAYER_CLUSTER_FILL  = 'clusters-fill';
 const LAYER_CLUSTER_COUNT = 'cluster-count';
 const LAYER_POINTS        = 'unclustered-point';
+const SEARCHED_ID         = 'searched-point';
 
 // Point palette: Apple system blue, in light and dark (story 19). Saved
 // places are HTML bookmark markers; a cluster holding one is orange (story 27).
@@ -171,6 +174,13 @@ function buildGeoJSON(
   };
 }
 
+function pointGeoJSON(point: [number, number] | null): GeoJSON.FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: point ? [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: point } }] : [],
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -182,6 +192,7 @@ export default function MapView({
   savedPlaces = [],
   onSavedPlaceClick,
   userLocation,
+  searchedPoint = null,
   onMarkerClick,
   onMapReady,
 }: MapViewProps) {
@@ -200,6 +211,8 @@ export default function MapView({
   selectedParcelIdRef.current = selectedParcelId;
   savedParcelIdsRef.current = savedParcelIds;
   onMarkerClickRef.current  = onMarkerClick;
+  const searchedPointRef    = useRef(searchedPoint);
+  searchedPointRef.current  = searchedPoint;
 
   // ---- Initialise map + layers --------------------------------------------
   useEffect(() => {
@@ -325,6 +338,21 @@ export default function MapView({
           'circle-opacity': 1,
         },
       });
+
+      // -- Searched address with no permits: the selected dot. In its own
+      // source, so clusters don't count it and it can't be clicked.
+      map.addSource(SEARCHED_ID, { type: 'geojson', data: pointGeoJSON(searchedPointRef.current) });
+      map.addLayer({
+        id: SEARCHED_ID,
+        type: 'circle',
+        source: SEARCHED_ID,
+        paint: {
+          'circle-color': t.blueSelected,
+          'circle-radius': 9,
+          'circle-stroke-width': 2,
+          'circle-stroke-color': t.stroke,
+        },
+      });
     };
     map.on('style.load', addParcelLayers);
 
@@ -394,6 +422,11 @@ export default function MapView({
     const source = mapRef.current?.getSource(SOURCE_ID) as mapboxgl.GeoJSONSource | undefined;
     source?.setData(buildGeoJSON(parcels, selectedParcelId, savedParcelIds));
   }, [parcels, selectedParcelId, savedParcelIds]);
+
+  useEffect(() => {
+    const source = mapRef.current?.getSource(SEARCHED_ID) as mapboxgl.GeoJSONSource | undefined;
+    source?.setData(pointGeoJSON(searchedPoint));
+  }, [searchedPoint]);
 
   // ---- User location marker (HTML Marker — not part of clustering) --------
   useEffect(() => {

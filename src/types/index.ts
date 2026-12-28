@@ -203,6 +203,9 @@ export interface Project {
 // ---------------------------------------------------------------------------
 export interface SearchSuggestion {
   id: string;
+  /** The lot it opens. */
+  bbl: string;
+  /** "31-48 Crescent St, Astoria, Queens". */
   placeName: string;
   text: string;
   center: [number, number]; // [lng, lat]

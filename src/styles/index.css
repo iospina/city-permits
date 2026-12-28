@@ -447,6 +447,14 @@ ul {
   animation: fadeSlideDown 200ms cubic-bezier(0, 0, 0.2, 1);
 }
 
+/* No addresses found, or search is down. */
+.cp-search-notice {
+  padding: 14px 16px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--cp-text-2);
+}
+
 @keyframes fadeSlideDown {
   from {
     opacity: 0;
@@ -2131,6 +2139,19 @@ ul {
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
+}
+
+/* The message, then the note below it (story 35). */
+.cp-no-permits {
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cp-no-permits .cp-section-title {
+  font-size: 15px;
+  font-weight: 500;
 }
 
 .cp-unavailable-text {

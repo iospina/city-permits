@@ -1,13 +1,16 @@
 // ---------------------------------------------------------------------------
 // ParcelUnavailableSheet.tsx
-// Shown on /parcel/{bbl} when the parcel's permits could not be loaded (the
-// server's live DOB NOW lookup failed or timed out). The URL stays on the
-// parcel and the visitor can retry; never a redirect to the home map
-// (story 17).
+// The building panel with a message instead of permits. Two cases:
 //
-// The address comes from NYC Open Data PLUTO, asked from the browser: it
-// doesn't depend on the server path that just failed. If PLUTO fails too, the
-// sheet names the parcel by its BBL.
+// 1. The permits could not be loaded, on /parcel/{bbl} or after a search. On
+//    /parcel/{bbl}, the URL stays on the parcel and the visitor can retry; never
+//    a redirect to the home map (story 17).
+// 2. The address chosen in search has no permits (story 35). It never says
+//    there have never been any: DOB NOW doesn't go back that far.
+//
+// After a search the address is known. Otherwise it comes from NYC Open
+// Data PLUTO, asked from the browser: it doesn't depend on the server path
+// that just failed. If PLUTO fails too, the sheet names the parcel by its BBL.
 // ---------------------------------------------------------------------------
 
 import { useEffect, useRef, useState } from 'react';
@@ -31,19 +34,30 @@ export function bblLabel(bbl: string): string {
   return `Block ${block}, Lot ${lot}${borough ? `, ${borough}` : ''}`;
 }
 
+/** App.tsx also puts them in its live region, for screen readers. */
+export const NO_PERMITS = 'No construction permits found here';
+export const NOT_LOADED = "This building's permit history couldn't be loaded right now.";
+
 interface Props {
   bbl: string;
+  /** From search: "31-48 Crescent St, Astoria, Queens". */
+  placeName?: string;
+  /** It was checked and has none, instead of failing to load. */
+  noPermits?: boolean;
   retrying: boolean;
   onRetry: () => void;
   onClose: () => void;
 }
 
-export default function ParcelUnavailableSheet({ bbl, retrying, onRetry, onClose }: Props) {
+export default function ParcelUnavailableSheet({ bbl, placeName, noPermits = false, retrying, onRetry, onClose }: Props) {
   const sheetRef = useRef<HTMLDivElement>(null);
   useFitHeight(sheetRef); // desktop panel fits its content (story 24)
-  const [address, setAddress] = useState<string | null>(null);
+  const [plutoAddress, setAddress] = useState<string | null>(null);
+  const [knownAddress, ...area] = placeName?.split(', ') ?? [];
+  const address = knownAddress ?? plutoAddress;
 
   useEffect(() => {
+    if (placeName) return;
     let cancelled = false;
     setAddress(null);
     const url = `${PLUTO_URL}?$select=address&bbl=${encodeURIComponent(bbl)}`;
@@ -57,9 +71,9 @@ export default function ParcelUnavailableSheet({ bbl, retrying, onRetry, onClose
     return () => {
       cancelled = true;
     };
-  }, [bbl]);
+  }, [bbl, placeName]);
 
-  const borough = BOROUGHS[bbl.charAt(0)] ?? '';
+  const context = area.length ? area.join(', ') : (BOROUGHS[bbl.charAt(0)] ?? '');
 
   return (
     <div className="cp-sheet-overlay">
@@ -81,21 +95,28 @@ export default function ParcelUnavailableSheet({ bbl, retrying, onRetry, onClose
           </div>
         </div>
         <div className="cp-sheet-header">
-          {address && borough && <p className="cp-sheet-context">{borough}</p>}
+          {address && context && <p className="cp-sheet-context">{context}</p>}
         </div>
         <div className="cp-sheet-content">
-          <div className="cp-section-body cp-unavailable" role="status">
-            <p className="cp-unavailable-text">
-              This building's permit history couldn't be loaded right now.
-            </p>
-            <button
-              className="cp-filled-btn"
-              onClick={onRetry}
-              disabled={retrying}
-            >
-              {retrying ? 'Trying again…' : 'Try again'}
-            </button>
-          </div>
+          {noPermits ? (
+            <div className="cp-section-body cp-no-permits">
+              <p className="cp-section-title">{NO_PERMITS}</p>
+              <p className="cp-unavailable-text">
+                City Permits shows permits from DOB NOW, the city's current system. Older ones may not appear.
+              </p>
+            </div>
+          ) : (
+            <div className="cp-section-body cp-unavailable">
+              <p className="cp-unavailable-text">{NOT_LOADED}</p>
+              <button
+                className="cp-filled-btn"
+                onClick={onRetry}
+                disabled={retrying}
+              >
+                {retrying ? 'Trying again…' : 'Try again'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

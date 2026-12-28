@@ -59,6 +59,8 @@ describe('/api/parcels/{bbl} (story 17)', () => {
     const res = await call('3000000000');
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual([]);
+    // The app says "no permits" with it, so it's kept only briefly (story 35).
+    expect(res.headers['cache-control']).toBe('public, s-maxage=600');
   });
 
   it('?older=1 returns the DOB permits older than the table window (story 23)', async () => {

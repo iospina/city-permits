@@ -123,7 +123,7 @@ describe('Cold start on /parcel/{bbl}', () => {
       return new Response('[]', { status: 200 });
     });
     render(<App />);
-    await waitFor(() => expect(screen.getByText(/permit history couldn't be loaded/)).toBeTruthy());
+    await waitFor(() => expect(document.querySelector('.cp-sheet')?.textContent).toMatch(/permit history couldn't be loaded/));
     await waitFor(() => expect(document.querySelector('.cp-sheet-address')?.textContent).toBe('140 Stewart Ave'));
     expect(window.location.pathname).toBe('/parcel/3029770001');
 
