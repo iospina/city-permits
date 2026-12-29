@@ -5,7 +5,8 @@
 // 1. The permits could not be loaded, on /parcel/{bbl} or after a search. On
 //    /parcel/{bbl}, the URL stays on the parcel and the visitor can retry; never
 //    a redirect to the home map (story 17).
-// 2. The address chosen in search has no permits (story 35). It never says
+// 2. The address chosen in search, or the lot in /parcel/{bbl}, has no
+//    permits (story 35). It never says
 //    there have never been any: DOB NOW doesn't go back that far.
 //
 // After a search the address is known. Otherwise it comes from NYC Open
@@ -15,9 +16,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useFitHeight } from '../hooks/useFitHeight';
-import { formatStreetAddress } from '../utils/formatters';
+import { fetchLot } from '../services/lots';
 
-const PLUTO_URL = 'https://data.cityofnewyork.us/resource/64uk-42ks.json';
 const BOROUGHS: Record<string, string> = {
   '1': 'Manhattan',
   '2': 'Bronx',
@@ -26,9 +26,11 @@ const BOROUGHS: Record<string, string> = {
   '5': 'Staten Island',
 };
 
+export const boroughOf = (bbl: string): string => BOROUGHS[bbl.charAt(0)] ?? '';
+
 /** "3029770001" -> "Block 2977, Lot 1, Brooklyn" */
 export function bblLabel(bbl: string): string {
-  const borough = BOROUGHS[bbl.charAt(0)] ?? '';
+  const borough = boroughOf(bbl);
   const block = Number(bbl.slice(1, 6));
   const lot = Number(bbl.slice(6));
   return `Block ${block}, Lot ${lot}${borough ? `, ${borough}` : ''}`;
@@ -40,7 +42,7 @@ export const NOT_LOADED = "This building's permit history couldn't be loaded rig
 
 interface Props {
   bbl: string;
-  /** From search: "31-48 Crescent St, Astoria, Queens". */
+  /** When known: "31-48 Crescent St, Astoria, Queens". */
   placeName?: string;
   /** It was checked and has none, instead of failing to load. */
   noPermits?: boolean;
@@ -60,12 +62,9 @@ export default function ParcelUnavailableSheet({ bbl, placeName, noPermits = fal
     if (placeName) return;
     let cancelled = false;
     setAddress(null);
-    const url = `${PLUTO_URL}?$select=address&bbl=${encodeURIComponent(bbl)}`;
-    fetch(url)
-      .then((r) => (r.ok ? r.json() : []))
-      .then((rows: Array<{ address?: string }>) => {
-        const a = rows?.[0]?.address;
-        if (!cancelled && a) setAddress(formatStreetAddress(a));
+    fetchLot(bbl)
+      .then((lot) => {
+        if (!cancelled && lot?.address) setAddress(lot.address);
       })
       .catch(() => {});
     return () => {
@@ -73,7 +72,7 @@ export default function ParcelUnavailableSheet({ bbl, placeName, noPermits = fal
     };
   }, [bbl, placeName]);
 
-  const context = area.length ? area.join(', ') : (BOROUGHS[bbl.charAt(0)] ?? '');
+  const context = area.length ? area.join(', ') : boroughOf(bbl);
 
   return (
     <div className="cp-sheet-overlay">

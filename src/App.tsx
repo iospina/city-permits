@@ -9,9 +9,10 @@ import type { Map as MapboxMap } from 'mapbox-gl';
 import type { Parcel, SearchSuggestion } from './types';
 import { useParcels } from './hooks/useParcels';
 import { useSearch } from './hooks/useSearch';
+import { fetchLot } from './services/lots';
 import MapView from './components/MapView';
 import SearchBar from './components/SearchBar';
-import ParcelUnavailableSheet, { NO_PERMITS, NOT_LOADED } from './components/ParcelUnavailableSheet';
+import ParcelUnavailableSheet, { NO_PERMITS, NOT_LOADED, boroughOf } from './components/ParcelUnavailableSheet';
 import ParcelDetailSheet from './components/ParcelDetailSheet';
 import CityExplorerSwitcher from './components/CityExplorerSwitcher';
 import type { Bbox } from './services/dataService';
@@ -86,16 +87,23 @@ export default function App({ initialParcel = null }: AppProps = {}) {
   // the URL stays and a sheet offers a retry (story 17).
   const [unavailableBbl, setUnavailableBbl] = useState<string | null>(null);
   const [retryingUnavailable, setRetryingUnavailable] = useState(false);
-  // The address chosen in search, when there's no building to open (story 35):
-  // it has no permits ('none'), or they couldn't be loaded ('error'). Kept out
-  // of the URL: a lot with no permits has no page.
-  const [searched, setSearched] = useState<{ place: SearchSuggestion; status: 'none' | 'error' } | null>(null);
+  // A place with no building to open (story 35): it has no permits ('none'),
+  // or they couldn't be loaded ('error'). One chosen in search stays out of
+  // the URL. One that came from a link (`linked`) keeps the link's URL, which
+  // answers 404 all the same.
+  const [searched, setSearched] = useState<{
+    place: { bbl: string; placeName?: string; center: [number, number] | null };
+    status: 'none' | 'error';
+    linked?: boolean;
+  } | null>(null);
   // Opening or closing a real parcel always clears both.
   const setSelectedParcel = useCallback((p: Parcel | null) => {
     setUnavailableBbl(null);
     setSearched(null);
     setSelectedParcelState(p);
   }, []);
+  /** The saved buildings list (story 22). */
+  const [savedListOpen, setSavedListOpen] = useState(false);
   const [sheetSource, setSheetSource] = useState<SheetSource>(
     initialParcel ? 'share_link' : 'map',
   );
@@ -130,6 +138,25 @@ export default function App({ initialParcel = null }: AppProps = {}) {
     setHydrating(false);
   }, []);
 
+  /**
+   * /parcel/{bbl} with no permits: says so if the lot is real. False when the
+   * city has no such lot, or can't be asked: then there's nothing to show.
+   */
+  const openLotWithoutPermits = useCallback(async (bbl: string): Promise<boolean> => {
+    const lot = await fetchLot(bbl).catch(() => null);
+    // Something else was opened meanwhile.
+    if (parseParcelBblFromPath(window.location.pathname) !== bbl) return true;
+    if (!lot) return false;
+    setSavedListOpen(false);
+    setSelectedParcel(null);
+    setSearched({
+      place: { bbl, placeName: lot.address ? `${lot.address}, ${boroughOf(bbl)}` : undefined, center: lot.center },
+      status: 'none',
+      linked: true,
+    });
+    return true;
+  }, [setSelectedParcel]);
+
   // Hydrate from URL on mount: only fires for cold-start /parcel/{bbl} hits
   // that did not arrive server-rendered. Fetches the parcel directly via
   // loadParcelByBbl regardless of viewport.
@@ -142,7 +169,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
       return;
     }
 
-    resolveParcelByBbl(initialBblFromUrl).then((r) => {
+    resolveParcelByBbl(initialBblFromUrl).then(async (r) => {
       urlReadyRef.current = true;
       if (r.status === 'ok') {
         setSelectedParcel(r.parcel);
@@ -150,7 +177,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
       } else if (r.status === 'error') {
         // The parcel may exist; its lookup failed. Stay on its URL.
         setUnavailableBbl(initialBblFromUrl);
-      } else {
+      } else if (!(await openLotWithoutPermits(initialBblFromUrl))) {
         // Nothing to show: land on the map at "/" (as before), replacing the
         // dead deep link instead of stacking a history entry on top of it.
         window.history.replaceState(
@@ -160,18 +187,18 @@ export default function App({ initialParcel = null }: AppProps = {}) {
         );
       }
     });
-  }, [initialBblFromUrl, initialParcel, resolveParcelByBbl, setSelectedParcel]);
+  }, [initialBblFromUrl, initialParcel, openLotWithoutPermits, resolveParcelByBbl, setSelectedParcel]);
 
   // Keep the URL in sync with selection state (after the landing URL has
   // resolved). Moving to a different path starts a clean URL.
   useEffect(() => {
     if (!urlReadyRef.current) return;
-    const bbl = selectedParcel?.bbl ?? unavailableBbl;
+    const bbl = selectedParcel?.bbl ?? (searched?.linked ? searched.place.bbl : unavailableBbl);
     const targetPath = bbl ? `/parcel/${bbl}` : '/';
     if (window.location.pathname !== targetPath) {
       window.history.pushState({ bbl }, '', targetPath);
     }
-  }, [selectedParcel, unavailableBbl]);
+  }, [selectedParcel, unavailableBbl, searched]);
 
   // Browser back/forward: re-derive selection from the URL.
   useEffect(() => {
@@ -188,13 +215,13 @@ export default function App({ initialParcel = null }: AppProps = {}) {
       } else if (r.status === 'error') {
         setSelectedParcel(null);
         setUnavailableBbl(bbl);
-      } else {
+      } else if (!(await openLotWithoutPermits(bbl))) {
         setSelectedParcel(null);
       }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [resolveParcelByBbl, setSelectedParcel]);
+  }, [openLotWithoutPermits, resolveParcelByBbl, setSelectedParcel]);
 
   const handleRetryUnavailable = useCallback(async () => {
     if (!unavailableBbl) return;
@@ -204,10 +231,24 @@ export default function App({ initialParcel = null }: AppProps = {}) {
     if (r.status === 'ok') {
       setSelectedParcel(r.parcel);
       setSheetSource('share_link');
-    } else if (r.status === 'none') {
+    } else if (r.status === 'none' && !(await openLotWithoutPermits(unavailableBbl))) {
       setSelectedParcel(null);
     }
-  }, [unavailableBbl, resolveParcelByBbl, setSelectedParcel]);
+  }, [unavailableBbl, openLotWithoutPermits, resolveParcelByBbl, setSelectedParcel]);
+
+  // The place with no permits, above its short panel, once the map is ready.
+  useEffect(() => {
+    if (!mapInstance || !searched?.place.center) return;
+    mapInstance.flyTo({
+      center: searched.place.center,
+      zoom: 16,
+      padding:
+        window.innerWidth < 768
+          ? { top: 60, bottom: 180, left: 20, right: 20 }
+          : { top: 60, bottom: 60, left: 420, right: 60 },
+      duration: 400,
+    });
+  }, [mapInstance, searched?.place]);
 
   // For URL-driven selection (cold-start /parcel/{bbl} or back/forward),
   // fly the map to the parcel once both the parcel AND the map are ready.
@@ -235,7 +276,6 @@ export default function App({ initialParcel = null }: AppProps = {}) {
   const { savedParcelIds, setSaved: handleBookmarkToggle } = useSavedParcels();
 
   // ---- Saved buildings list (story 22) -------------------------------------
-  const [savedListOpen, setSavedListOpen] = useState(false);
   /** The place opened from the list, whose row gets focus back (story 33). */
   const savedReturnRef = useRef<string | null>(null);
   const orderedSavedIds = useMemo(() => orderBySavedAt(savedParcelIds), [savedParcelIds]);
@@ -396,7 +436,7 @@ export default function App({ initialParcel = null }: AppProps = {}) {
   // Every suggestion carries its lot number, so it opens that building and
   // never a neighbor (story 34). With no permits there, or if they can't be
   // loaded, the panel says which (story 35).
-  const showSearched = useCallback((place: SearchSuggestion, status: 'none' | 'error') => {
+  const showSearched = useCallback((place: NonNullable<typeof searched>['place'], status: 'none' | 'error') => {
     setSearched({ place, status });
     if (status === 'none') track(AnalyticsEvents.SEARCH_NO_PERMITS, { bbl: place.bbl });
   }, []);
@@ -440,15 +480,6 @@ export default function App({ initialParcel = null }: AppProps = {}) {
         setSelectedParcel(matched);
         setSheetSource('search');
       } else {
-        const isMobile = window.innerWidth < 768;
-        mapInstanceRef.current?.flyTo({
-          center: [lng, lat],
-          zoom: 16,
-          padding: isMobile
-            ? { top: 60, bottom: 180, left: 20, right: 20 } // a short panel
-            : { top: 60, bottom: 60, left: 420, right: 60 },
-          duration: 400,
-        });
         setSavedListOpen(false);
         setSelectedParcel(null);
         showSearched(suggestion, r.status);
