@@ -135,7 +135,60 @@ describe('Cold start on /parcel/{bbl}', () => {
     expect(window.location.pathname).toBe('/parcel/3029770001');
   });
 
-  it('a BBL that never had permits still lands on the map', async () => {
+  // Story 35, for links.
+  const BECK = { address: '880 BECK STREET', latitude: '40.8187884', longitude: '-73.8957826' };
+  const beck = (lots: () => Response, permits = () => new Response('[]', { status: 200 })) => {
+    window.history.replaceState(null, '', '/parcel/2027110042?src=x');
+    stubFetch((u) =>
+      u.includes('64uk-42ks') ? lots() : u.includes('/api/parcels/2027110042') ? permits() : new Response('[]', { status: 200 }),
+    );
+    render(<App />);
+  };
+  const oneLot = () => new Response(JSON.stringify([BECK]), { status: 200 });
+
+  it('a real lot with no permits says so on its own URL; closing goes to the map, and Back returns', async () => {
+    beck(oneLot);
+    await waitFor(() => expect(document.querySelector('.cp-sheet')?.textContent).toContain('No construction permits found here'));
+    expect(document.querySelector('.cp-sheet-address')!.textContent).toBe('880 Beck St');
+    expect(document.querySelector('.cp-sheet-context')!.textContent).toBe('Bronx');
+    expect(window.location.pathname + window.location.search).toBe('/parcel/2027110042?src=x');
+    // Not a search, and not a building viewed.
+    expect(calls(AnalyticsEvents.SEARCH_NO_PERMITS)).toEqual([]);
+    expect(calls(AnalyticsEvents.PARCEL_DETAIL_VIEWED)).toEqual([]);
+
+    fireEvent.click(document.querySelector('[data-cp-close]')!);
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    expect(document.querySelector('.cp-sheet')).toBeNull();
+
+    act(() => window.history.back());
+    await waitFor(() => expect(document.querySelector('.cp-sheet-address')?.textContent).toBe('880 Beck St'));
+    expect(window.location.pathname).toBe('/parcel/2027110042');
+  });
+
+  it('a lot with no address goes by its block and lot', async () => {
+    beck(() => new Response(JSON.stringify([{ ...BECK, address: undefined }]), { status: 200 }));
+    await waitFor(() => expect(document.querySelector('.cp-sheet-address')?.textContent).toBe('Block 2711, Lot 42, Bronx'));
+  });
+
+  it("lands on the map, as before, when the city's lots can't be asked", async () => {
+    beck(() => new Response('', { status: 500 }));
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    expect(document.querySelector('.cp-sheet')).toBeNull();
+  });
+
+  it("permits that couldn't be loaded, then turn out to be none", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let ok = false;
+    beck(oneLot, () => new Response('[]', { status: ok ? 200 : 503 }));
+    await waitFor(() => expect(document.querySelector('.cp-sheet')?.textContent).toContain("couldn't be loaded"));
+    expect(document.querySelector('.cp-sheet')!.textContent).not.toContain('No construction');
+    ok = true;
+    fireEvent.click(screen.getByText('Try again'));
+    await waitFor(() => expect(document.querySelector('.cp-sheet')?.textContent).toContain('No construction permits found here'));
+    expect(window.location.pathname).toBe('/parcel/2027110042');
+  });
+
+  it("a BBL the city doesn't have still lands on the map", async () => {
     window.history.replaceState(null, '', '/parcel/3000000001');
     stubFetch(() => new Response('[]', { status: 200 }));
     render(<App />);
