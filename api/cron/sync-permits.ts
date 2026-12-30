@@ -27,6 +27,7 @@ export default async function handler(
     console.info(
       `[sync-permits] ok rows=${result.rowsSynced} ` +
         `expected=${result.rowsExpected} pages=${result.pagesFetched} load_ms=${result.loadMs} ms=${result.durationMs} ` +
+        `filled_bbl=${result.filledBbls.permits}/${result.filledBbls.lots} lots, ${result.filledBbls.newLots} new ` +
         `filings=${result.filings ? `${result.filings.stored}/${result.filings.jobs} in ${result.filings.durationMs}ms` : 'failed'}`,
     );
     return res.status(200).json({ ok: true, ...result });
