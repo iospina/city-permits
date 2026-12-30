@@ -22,6 +22,9 @@
 //   "27-story new building with 560 apartments. Now at the foundation stage."
 //   "Alteration, now at the plumbing stage." / "Sidewalk shed."
 //   "Demolition of a 1-story building."
+//   Several new buildings (story 39) are named together, with no stage, since
+//   each has its own: "3 new buildings of 12, 30 and 40 stories, with 1,023
+//   apartments." A house and its garage: the house.
 //   Then the date as above, across all active permits. How many projects there
 //   are is said by the totals under the section title, not here.
 // Only past permits:
@@ -33,7 +36,7 @@
 
 import type { JobFiling, Parcel, Permit, Project } from '../types/index.js';
 import { isPermitActive } from './permitStatus.js';
-import { covers, jobNumberOf, mergeRenewals, permitSignOff, signOffOf } from './projects.js';
+import { covers, describeBuildings, jobNumberOf, mainBuildings, mergeRenewals, permitSignOff, signOffOf } from './projects.js';
 
 /** Work type -> the noun used in the stage phrase. */
 const STAGE_NOUN: Record<string, string> = {
@@ -222,7 +225,11 @@ function stagePhrase(work: Permit[]): string {
 
 /** What the first project is, and its stage. */
 function projectOpening(projects: Project[], active: Permit[]): string {
-  const first = projects[0];
+  if (projects[0].building) {
+    const several = describeBuildings(projects);
+    if (several) return several;
+  }
+  const first = projects[0].building ? mainBuildings(projects)[0] : projects[0];
   const own = active.filter((p) => jobNumberOf(p.jobFilingNumber) === first.jobNumber);
   const work = own.filter(isWork);
 
@@ -278,7 +285,7 @@ const EMPHASIS_TERMS = [
 const EMPHASIS = new RegExp(
   `(?<![\\w])(${[
     `(?:${MONTHS.join('|')}) \\d{4}`,
-    '(?:\\d+-story )?[Nn]ew building',
+    '(?:\\d+-story |\\d+ )?[Nn]ew buildings?',
     ...EMPHASIS_TERMS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
   ].join('|')})(?![\\w])`,
   'g',

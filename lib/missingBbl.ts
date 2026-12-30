@@ -13,10 +13,12 @@
 //   - The lot is new to the app: the permit keeps its own address and point.
 //     With no point, or one over 500 m from the lot, it takes the lot's from
 //     PLUTO. With neither, it has a page but no dot on the map: never a guess.
+//     The same goes for the neighborhood, from its point (story 39).
 //     A garage or rear building goes under the house it belongs to ("47GAR"
 //     under "47"), so it doesn't name the page.
 // ---------------------------------------------------------------------------
 
+import { neighborhoodAt, neighborhoodsUrl, type Neighborhoods } from './neighborhoods.js';
 import { pickParcelRow } from '../src/services/parcelGrouping.js';
 import type { RawPermitRow } from '../src/types/index.js';
 
@@ -135,6 +137,7 @@ export async function fillMissingBbls(
 
   let permits = 0;
   let newLots = 0;
+  const unnamed: PlacedRow[] = [];
   for (const [bbl, list] of lots) {
     const others = known.get(bbl) ?? older.get(bbl);
     const place = others && (pickParcelRow(others as unknown as RawPermitRow[]) as unknown as PlacedRow);
@@ -153,10 +156,21 @@ export async function fillMissingBbls(
         r.house_no = house.house_no;
         r.bin = house.bin;
       }
+      if (!place && !r.nta) unnamed.push(r);
       if (located(place)) continue;
       const point = !own || (lotPoint && kmBetween(own, lotPoint) > MAX_KM_FROM_LOT) ? lotPoint : own;
       r.latitude = point?.latitude;
       r.longitude = point?.longitude;
+    }
+  }
+
+  const toName = unnamed.filter((r): boolean => located(r));
+  if (toName.length) {
+    try {
+      const areas = await fetchJson<Neighborhoods>(neighborhoodsUrl(), 'neighborhoods');
+      for (const r of toName) r.nta = neighborhoodAt([Number(r.longitude), Number(r.latitude)], areas) ?? undefined;
+    } catch (err) {
+      console.warn('[sync] neighborhoods failed; those permits show only the borough:', err);
     }
   }
   return { permits, lots: lots.size, newLots };

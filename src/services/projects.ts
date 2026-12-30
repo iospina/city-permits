@@ -128,7 +128,60 @@ const count = (n: number, one: string, many: string) =>
 
 /** Houses for one to three families have homes; bigger buildings, apartments. */
 function unitWords(buildingType: string | null | undefined): [string, string] {
-  return /family/i.test(buildingType ?? '') ? ['home', 'homes'] : ['apartment', 'apartments'];
+  return isFamily(buildingType) ? ['home', 'homes'] : ['apartment', 'apartments'];
+}
+const isFamily = (buildingType: string | null | undefined) => /family/i.test(buildingType ?? '');
+
+/**
+ * A small one-story building with no homes: a garage or a shed. Some garages
+ * are filed with the house's homes (180 sq ft, 2 homes): under 150 sq ft for
+ * each, they can't be there.
+ */
+function buildingOf(f: JobFiling): NonNullable<Project['building']> {
+  const units = f.proposed_units?.trim() ? Number(f.proposed_units) : NaN;
+  const area = positive(f.floor_area);
+  const stories = positive(f.proposed_stories);
+  return {
+    stories,
+    units: units >= 0 ? units : null,
+    family: isFamily(f.building_type),
+    garage: stories === 1 && area !== null && area <= 1000 && (units === 0 || area / units < 150),
+  };
+}
+
+/**
+ * Several new buildings on one lot (story 39), or null when there's one:
+ *   "3 new buildings of 12, 30 and 40 stories, with 1,023 apartments."
+ *   "5 new buildings of 2 to 14 stories, with 310 apartments."
+ * The stories or the homes are left out when any building's are missing:
+ * never an incomplete total. A house's garage isn't another building.
+ */
+export function describeBuildings(projects: Project[]): string | null {
+  const all = mainBuildings(projects).map((p) => p.building!);
+  if (all.length < 2) return null;
+
+  const stories = [...new Set(all.map((b) => b.stories))].sort((a, b) => (a ?? 0) - (b ?? 0));
+  const last = stories.at(-1);
+  let height = '';
+  if (last && !stories.includes(null)) {
+    const range = all.length > 3 && stories.length > 1
+      ? `${stories[0]} to ${last}`
+      : [stories.slice(0, -1).join(', '), last].filter(Boolean).join(' and ');
+    height = ` of ${range} ${last === 1 ? 'story' : 'stories'}`;
+  }
+
+  const units = all.some((b) => b.units === null) ? 0 : all.reduce((n, b) => n + b.units!, 0);
+  // "Homes" covers both, when some are apartments.
+  const [one, many] = unitWords(all.some((b) => b.units && b.family) ? 'family' : '');
+  const homes = units ? `${height ? ',' : ''} with ${count(units, one, many)}` : '';
+  return `${all.length} new buildings${height}${homes}.`;
+}
+
+/** The new buildings, without the garages of those with homes. */
+export function mainBuildings(projects: Project[]): Project[] {
+  const all = projects.filter((p) => p.building);
+  const main = all.filter((p) => !p.building!.garage);
+  return main.some((p) => p.building!.units) ? main : all;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -264,6 +317,7 @@ export function projectFromFiling(
     stage: stageOf(f, state),
     signedOff: signOffOf(f),
     cost: Math.round(positive(f.cost) ?? 0),
+    ...(kind === 'new_building' || kind === 'new_building_existing' ? { building: buildingOf(f) } : {}),
     sentence,
     filedDate: isDay(f.filing_date) ? f.filing_date.slice(0, 10) : '',
   };
