@@ -12,6 +12,9 @@
 // the table is rebuilt whole every night, the first sync after this change
 // loaded the two years already past (the one-time backfill).
 //
+// Permits with an empty BBL get one built from their borough, block and lot,
+// after the rest are in staging (story 36, see lib/missingBbl.ts).
+//
 // Pagination: 10 000 rows per request, FETCH_CONCURRENCY requests at a time.
 // Each page goes straight into staging, so the function never holds the
 // whole download (~340 000 rows, ~430 MB of JSON, in December 2026).
@@ -27,10 +30,12 @@
 // see the old snapshot until the swap commits, then the new one.
 // ---------------------------------------------------------------------------
 
+import type { PoolClient } from '@neondatabase/serverless';
 import { getPool } from './db.js';
 import { withJobCost } from './dobCost.js';
 import { historyWindowStart } from './historyWindow.js';
 import { syncJobFilings, type JobFilingsResult } from './jobFilings.js';
+import { fillMissingBbls, type PlacedRow } from './missingBbl.js';
 import { nycToday } from './nycDate.js';
 import { jobNumberOf } from '../src/services/projects.js';
 import { updateSummaries, type SummariesResult, type SummaryRow } from './summaries.js';
@@ -66,6 +71,8 @@ export interface SyncResult {
   durationMs: number;
   /** Time to download and load staging. */
   loadMs: number;
+  /** Story 36: permits whose BBL was empty, their lots, and those new to the app. */
+  filledBbls: { permits: number; lots: number; newLots: number };
   /** Story 25: one-line summaries; null if that step failed (non-fatal). */
   summaries: SummariesResult | null;
   /** Story 29: job filings; null if that step failed (non-fatal). */
@@ -80,6 +87,9 @@ interface DobNowRow {
   nta?: string;
   bin?: string;
   bbl?: string;
+  /** Only to build an empty BBL (story 36); not stored. */
+  block?: string;
+  lot?: string;
   house_no?: string;
   street_name?: string;
   job_filing_number?: string;
@@ -120,7 +130,7 @@ export async function runSync(options: SyncOptions = {}): Promise<SyncResult> {
 
   const where = syncWhere();
   const expected = await countPermits(where);
-  const { rows, jobs, pages } = await fetchIntoStaging(where);
+  const { rows, jobs, pages, filledBbls } = await fetchIntoStaging(where);
   const loadMs = Date.now() - startedAt;
   assertComplete(rows.length, expected);
 
@@ -133,6 +143,7 @@ export async function runSync(options: SyncOptions = {}): Promise<SyncResult> {
       pagesFetched: pages,
       durationMs: Date.now() - startedAt,
       loadMs,
+      filledBbls,
       summaries: null,
       filings: null,
     };
@@ -167,6 +178,7 @@ export async function runSync(options: SyncOptions = {}): Promise<SyncResult> {
     pagesFetched: pages,
     durationMs: Date.now() - startedAt,
     loadMs,
+    filledBbls,
     summaries,
     filings,
   };
@@ -288,10 +300,12 @@ export async function fetchPage(where: string, offset: number): Promise<DobNowRo
  */
 async function fetchIntoStaging(
   where: string,
-): Promise<{ rows: SummaryRow[]; jobs: Set<string>; pages: number }> {
+): Promise<{ rows: SummaryRow[]; jobs: Set<string>; pages: number; filledBbls: SyncResult['filledBbls'] }> {
   const pool = getPool();
   const rows: SummaryRow[] = [];
   const jobs = new Set<string>();
+  const noBbl: DobNowRow[] = [];
+  let filledBbls: SyncResult['filledBbls'];
   let pages = 0;
   let nextOffset = 0;
   // Set by the first short page (the end) or by any failure.
@@ -308,6 +322,18 @@ async function fetchIntoStaging(
       setup.release();
     }
 
+    const insert = async (client: PoolClient, batch: DobNowRow[]) => {
+      for (let i = 0; i < batch.length; i += INSERT_BATCH_SIZE) {
+        const { text, values } = buildBatchInsert('permits_staging', batch.slice(i, i + INSERT_BATCH_SIZE));
+        await client.query(text, values);
+      }
+      for (const r of batch) {
+        rows.push(summaryRow(r));
+        const job = jobNumberOf(r.job_filing_number);
+        if (job) jobs.add(job);
+      }
+    };
+
     const worker = async () => {
       const client = await pool.connect();
       try {
@@ -319,15 +345,8 @@ async function fetchIntoStaging(
           const page = await fetchPage(where, offset);
           pages += 1;
           if (page.length < FETCH_PAGE_SIZE) stop = true;
-          for (let i = 0; i < page.length; i += INSERT_BATCH_SIZE) {
-            const { text, values } = buildBatchInsert('permits_staging', page.slice(i, i + INSERT_BATCH_SIZE));
-            await client.query(text, values);
-          }
-          for (const r of page) {
-            rows.push(summaryRow(r));
-            const job = jobNumberOf(r.job_filing_number);
-            if (job) jobs.add(job);
-          }
+          noBbl.push(...page.filter((r) => !r.bbl));
+          await insert(client, page.filter((r) => r.bbl));
         }
       } catch (err) {
         stop = true;
@@ -342,11 +361,28 @@ async function fetchIntoStaging(
     );
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failed) throw failed.reason;
+
+    // Story 36: last, when every permit that came with a BBL is in staging.
+    const client = await pool.connect();
+    try {
+      const inTable = async (bbls: string[]) =>
+        (await client.query(
+          `SELECT bbl, house_no, street_name, bin, nta, census_tract,
+                  community_board, council_district, latitude, longitude
+           FROM permits_staging WHERE bbl = ANY($1)
+           ORDER BY issued_date DESC NULLS LAST, id`,
+          [bbls],
+        )).rows as PlacedRow[];
+      filledBbls = await fillMissingBbls(noBbl, inTable, fetchDobJson);
+      await insert(client, noBbl);
+    } finally {
+      client.release();
+    }
   } finally {
     await pool.end();
   }
 
-  return { rows, jobs, pages };
+  return { rows, jobs, pages, filledBbls };
 }
 
 async function dropStaging(): Promise<void> {

@@ -106,7 +106,7 @@ function toPermit(row: RawPermitRow): Permit {
  * Mirage on 144 Stewart instead of 140, Pacific Park on a Washington
  * Walk address instead of 104 Carlton, etc.
  */
-function pickParcelRow(rows: RawPermitRow[]): RawPermitRow {
+export function pickParcelRow(rows: RawPermitRow[]): RawPermitRow {
   if (rows.length === 0) {
     // Caller guards against this, but be defensive — TS would otherwise
     // make us assert non-null below.
