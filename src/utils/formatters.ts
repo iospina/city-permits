@@ -89,8 +89,7 @@ const STREET_SUFFIX_MAP: Readonly<Record<string, string>> = {
 };
 
 /**
- * Apply street-suffix abbreviations to any standalone token in `s` that
- * matches the map. "End-of-token" means whitespace-delimited; substrings of
+ * Abbreviate the last street-type word in `s`, and any "Saint". "End-of-token" means whitespace-delimited; substrings of
  * larger words (e.g. "Streetside") are untouched.
  *
  * The Saint↔St edge case from the brief: a street literally named "Saint
@@ -99,11 +98,14 @@ const STREET_SUFFIX_MAP: Readonly<Record<string, string>> = {
  */
 export function applyStreetSuffixes(s: string): string {
   if (!s) return s;
-  return s
-    .split(/(\s+)/) // keep whitespace as separate array items
-    .map((tok) => {
+  const parts = s.split(/(\s+)/); // keep whitespace as separate array items
+  // Only the last one is the street's type; before it, it's the name
+  // ("Court Street" is "Court St", story 39). Saint always abbreviates.
+  const last = parts.map((tok) => STREET_TYPE_WORDS.has(tok.toLowerCase())).lastIndexOf(true);
+  return parts
+    .map((tok, i) => {
       const lower = tok.toLowerCase();
-      return STREET_SUFFIX_MAP[lower] ?? tok;
+      return i === last || lower === 'saint' ? STREET_SUFFIX_MAP[lower] ?? tok : tok;
     })
     .join('');
 }

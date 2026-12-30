@@ -193,6 +193,8 @@ export interface Project {
   cost: number;
   /** Day the initial filing was signed off, or '': shown on its permits. */
   signedOff: string;
+  /** A new building's size (story 39). null: the filing doesn't say; units can be 0. */
+  building?: { stories: number | null; units: number | null; family: boolean; garage: boolean };
   /** For the page description: "27-story new building with 560 apartments." */
   sentence: string;
   filedDate: string;
